@@ -50,7 +50,7 @@ void enterCritical() {
     // owner) instead of sleeping 1 ms per attempt; sleep only if it persists.
     if(!mutex->try_lock()){
         WaitScope scope("EnterCriticalSection",address);
-        for(unsigned spins=0;!mutex->try_lock();++spins){checkGuestProgress();yieldGuestMachine(spins<64?0:1);}
+        for(unsigned spins=0;!mutex->try_lock();++spins){if(spins<64){checkGuestProgress();yieldGuestMachine(0);}else waitGuestChange();}
     }
     cs=criticalSections.find(address);
     if(cs==criticalSections.end()||cs->second!=mutex){mutex->unlock();throw GuestStop("Critical section deleted while waiting");}
@@ -61,7 +61,7 @@ void enterCritical() {
 void leaveCritical() {
     uint32_t address=arg(0); auto cs=criticalSections.find(address); uint32_t count=read32(address+8);
     if(cs==criticalSections.end()||!count||read32(address+12)!=guestThreadId) throw GuestStop("Unbalanced LeaveCriticalSection");
-    write32(address+8,--count);write32(address+4,count-1);if(!count){write32(address+12,0);currentTrace().release(address);}cs->second->unlock();
+    write32(address+8,--count);write32(address+4,count-1);if(!count){write32(address+12,0);currentTrace().release(address);}cs->second->unlock();if(!count)notifyGuestWaiters();
     if(!count&&pendingCriticalDeletes.erase(address))criticalSections.erase(cs);
     ret(0,1);
 }

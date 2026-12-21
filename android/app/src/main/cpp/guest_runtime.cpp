@@ -110,9 +110,15 @@ std::unique_ptr<GuestHeaps> heaps;
 // ring too late, and the mixer replayed stale data ("the sound loops"). The
 // same starvation made the Windows build stutter until native32 got a ticket
 // lock. Here every unlock hands the machine to the longest waiter.
+// Fast-path state of checkGuestProgress. Only the machine's owner touches it, so plain variables do; with
+// thread_local every call went twice through tlsdesc_resolver_dynamic. It is reset whenever the machine changes
+// owner (lock/try_lock), so each thread adapts its interval from 64 again, as it did with its own copy.
+unsigned machineCheckpoints=0,machineInterval=64;
+std::chrono::steady_clock::time_point machineLastClock{};
 class MachineMutex {
     std::mutex m_;
-    std::condition_variable cv_;
+    static constexpr unsigned slots_=16;
+    std::condition_variable cv_[slots_];
     uint64_t next_=0,serving_=0;
     std::thread::id owner_{};
     unsigned depth_=0;
@@ -122,8 +128,9 @@ public:
         std::unique_lock<std::mutex> l(m_);
         if(owner_==me){++depth_;return;}
         const uint64_t ticket=next_++;
-        cv_.wait(l,[&]{return serving_==ticket;});
+        cv_[ticket%slots_].wait(l,[&]{return serving_==ticket;});
         owner_=me;depth_=1;acquired=std::chrono::steady_clock::now();
+        machineCheckpoints=0;machineInterval=64;machineLastClock=acquired;
     }
     // When the current owner got the machine; only the owner reads it.
     std::chrono::steady_clock::time_point acquired{};
@@ -132,20 +139,22 @@ public:
         std::lock_guard<std::mutex> l(m_);
         if(owner_==me){++depth_;return true;}
         if(next_!=serving_)return false;
-        ++next_;owner_=me;depth_=1;acquired=std::chrono::steady_clock::now();return true;
+        ++next_;owner_=me;depth_=1;acquired=std::chrono::steady_clock::now();
+        machineCheckpoints=0;machineInterval=64;machineLastClock=acquired;return true;
     }
     bool hasWaiters(){
         std::lock_guard<std::mutex> lock(m_);
         return next_>serving_+1; // the current owner already holds one ticket
     }
     void unlock(){
+        uint64_t turn;
         {
             std::lock_guard<std::mutex> l(m_);
             if(--depth_)return;
-            owner_={};++serving_;
+            owner_={};turn=++serving_;
             if(next_==serving_)return;          // nobody waiting
         }
-        cv_.notify_all();
+        cv_[turn%slots_].notify_all();      // only the next ticket (and any rare slot collision)
     }
 };
 MachineMutex machine;
@@ -266,14 +275,12 @@ void checkGuestProgress() {
     // opposite orders, and a handover between the two acquisitions deadlocked the
     // loading screen (MW #951, #1058). The window is a few microseconds; 1 ms
     // (0.1.18) also lengthened the slices of workers on little cores.
-    thread_local unsigned checkpoints=0,interval=64;
-    thread_local std::chrono::steady_clock::time_point lastClockCheck{};
-    if(++checkpoints>=interval){
-        checkpoints=0;
+    if(++machineCheckpoints>=machineInterval){
+        machineCheckpoints=0;
         auto now=std::chrono::steady_clock::now();
-        auto gap=now-lastClockCheck;lastClockCheck=now;
-        if(gap<std::chrono::microseconds(50)){if(interval<1024u)interval*=2;}
-        else if(gap>std::chrono::microseconds(200)&&interval>64u)interval/=2;
+        auto gap=now-machineLastClock;machineLastClock=now;
+        if(gap<std::chrono::microseconds(50)){if(machineInterval<1024u)machineInterval*=2;}
+        else if(gap>std::chrono::microseconds(200)&&machineInterval>64u)machineInterval/=2;
         if(now>bootDeadline)throw GuestStop("CRT bring-up time budget reached at "+hex(g_cur_func));
         auto slice=renderThread?std::chrono::microseconds(3000):std::chrono::microseconds(500);
         if(currentTrace().holding)slice+=std::chrono::microseconds(300);
@@ -283,6 +290,30 @@ void checkGuestProgress() {
         }
     }
     if(!guestThreadFault.empty())throw GuestStop(guestThreadFault);
+}
+// Blocking waits. guestWaitGeneration changes, under the machine, whenever something a game thread may be
+// waiting for changes; the waiter releases the machine and sleeps until that change, its deadline or 20 ms,
+// and on waking checks again holding the machine.
+std::mutex guestWaitMutex;std::condition_variable guestWaitCv;std::atomic<uint64_t> guestWaitGeneration{0};
+std::atomic<int> guestWaiters{0};
+void notifyGuestWaiters(){
+    guestWaitGeneration.fetch_add(1,std::memory_order_seq_cst);
+    if(guestWaiters.load(std::memory_order_seq_cst)==0)return;
+    {std::lock_guard<std::mutex> lock(guestWaitMutex);}
+    guestWaitCv.notify_all();
+}
+void waitGuestChange(std::chrono::steady_clock::time_point deadline=std::chrono::steady_clock::time_point::max()){
+    checkGuestProgress();
+    if(!machineLease||!machineLease->owns_lock())throw GuestStop("Guest scheduler ownership missing");
+    {auto& trace=currentTrace();trace.func=g_cur_func;trace.esp=g_esp;}
+    guestWaiters.fetch_add(1,std::memory_order_seq_cst);
+    const uint64_t seen=guestWaitGeneration.load(std::memory_order_seq_cst);
+    auto limit=std::min(deadline,std::chrono::steady_clock::now()+std::chrono::milliseconds(20));
+    State saved;saved.save();machineLease->unlock();
+    {std::unique_lock<std::mutex> lock(guestWaitMutex);
+     guestWaitCv.wait_until(lock,limit,[&]{return guestWaitGeneration.load(std::memory_order_seq_cst)!=seen||stopRequested.load();});}
+    guestWaiters.fetch_sub(1,std::memory_order_seq_cst);
+    machineLease->lock();saved.load();
 }
 constexpr uint32_t importBase = 0x7f000000u;
 constexpr uint32_t stackBase = 0x20000000u, stackSize = 16u << 20, tib = 0x21000000u;

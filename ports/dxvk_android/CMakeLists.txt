@@ -48,7 +48,7 @@ target_include_directories(dxvk_android PRIVATE "${DXVK_SOURCE}" "${DXVK_SOURCE}
   "${DXVK_SOURCE}/src/util"
   "${DXVK_SOURCE}/include/native" "${DXVK_SOURCE}/include/native/windows"
   "${DXVK_SOURCE}/include/native/directx" "${DXVK_SOURCE}/generated")
-target_compile_options(dxvk_android PRIVATE -O2 -Wno-deprecated-declarations)
+target_compile_options(dxvk_android PRIVATE -O2 -mcpu=cortex-a76 -Wno-deprecated-declarations)
 find_library(DXVK_VULKAN_LIBRARY NAMES vulkan libvulkan.so.1 REQUIRED)
 target_link_libraries(dxvk_android PRIVATE ${DXVK_VULKAN_LIBRARY})
 if(ANDROID)
