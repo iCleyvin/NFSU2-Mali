@@ -18,7 +18,7 @@ Wii U a 854x480.
 
 ## Qué cambia este fork
 
-- **La app prepara tu copia ella sola.** Eliges la carpeta del juego (o un `.zip` de ella) y el idioma: la app comprueba
+- **La app prepara tu copia ella sola.** Eliges la carpeta del juego (o un `.zip` o `.iso` de ella) y el idioma: la app comprueba
   `SPEED2.EXE` y copia a su propia carpeta solo lo que usa el juego. Ya no pide acceso a todos tus archivos.
 - **Más rápido en móviles modestos**, con cada cambio medido en el Helio G99 (ver abajo).
 - **Medidor de rendimiento** con tres diseños, apagado al principio: **Opciones**, **Medidor de rendimiento**.
@@ -32,8 +32,11 @@ Wii U a 854x480.
 2. **Copia tu juego al teléfono.** En tu PC, la carpeta del juego es la que tiene `SPEED2.EXE`. Copia esa carpeta entera al
    teléfono, por ejemplo a `Download`, o haz un `.zip` de ella y copia ese. Con un cable USB: desbloquea el teléfono, toca el
    aviso del USB y elige **Transferir archivos**.
-3. **Abre NFSU2 Mali**, toca **Elegir la carpeta del juego** (u **O elegir un .zip de ella**), elige el idioma y tu copia. La app
-   la comprueba y copia lo que usa el juego. Tarda unos minutos, una sola vez.
+3. **Abre NFSU2 Mali**, toca **Elegir la carpeta del juego** (u **O elegir un .zip o .iso de ella**), elige el idioma y tu copia. La app
+   la comprueba y copia lo que usa el juego. Tarda unos minutos, una sola vez. Si algo falla, dice
+   exactamente qué y qué hacer. Una imagen de disco (`.iso`, `.bin`, `.mdf`, `.nrg`) tiene que llevar la carpeta del juego
+   instalado: un disco con el instalador del juego (el original o un repack) no sirve tal cual; instala antes el juego en un PC
+   con Windows.
 4. **Toca JUGAR.** Ya puedes borrar la copia de `Download`.
 
 | Necesita | |

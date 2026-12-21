@@ -16,7 +16,7 @@ Test phone: Tecno Pova 5 (Helio G99, Mali-G57 MC2, 8 GB, Android 14), streamed t
 
 ## What this fork changes
 
-- **The app prepares your copy itself.** Choose the game folder (or a `.zip` of it) and the language: the app checks
+- **The app prepares your copy itself.** Choose the game folder (or a `.zip` or `.iso` of it) and the language: the app checks
   `SPEED2.EXE` and copies into its own folder only what the game uses. It no longer asks for access to all your files.
 - **Faster on budget phones**, with every change measured on the Helio G99 (see below).
 - **Performance meter** in three designs, off at first: **Options**, **Performance meter**.
@@ -30,8 +30,10 @@ Test phone: Tecno Pova 5 (Helio G99, Mali-G57 MC2, 8 GB, Android 14), streamed t
 2. **Copy your game to the phone.** On your PC, the game folder is where `SPEED2.EXE` is. Copy that whole folder to the phone,
    for example to `Download`, or make a `.zip` of it and copy that. With a USB cable: unlock the phone, tap the USB notification and
    choose **File transfer**.
-3. **Open NFSU2 Mali**, tap **Choose the game folder** (or **Or choose a .zip of it**), choose the language and pick your copy.
-   The app checks it and copies what the game uses. It takes a few minutes, only once.
+3. **Open NFSU2 Mali**, tap **Choose the game folder** (or **Or choose a .zip or .iso of it**), choose the language and pick your copy.
+   The app checks it and copies what the game uses. It takes a few minutes, only once. If something is wrong, it says
+   exactly what and what to do. A disc image (`.iso`, `.bin`, `.mdf`, `.nrg`) must hold the installed game folder: a disc with
+   the game's installer (the original disc or a repack) cannot be used directly; install the game on a Windows PC first.
 4. **Tap PLAY.** You can now delete the copy in `Download`.
 
 | It needs | |
