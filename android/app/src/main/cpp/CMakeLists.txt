@@ -108,6 +108,8 @@ if(SERVER_GEN_SOURCES)
 endif()
 target_compile_features(nfsu2_android PRIVATE cxx_std_17)
 target_compile_definitions(nfsu2_android PRIVATE VK_USE_PLATFORM_ANDROID_KHR)
+# The game's calls into the runtime in the same library go direct, not through the PLT.
+target_link_options(nfsu2_android PRIVATE -Wl,-Bsymbolic-functions)
 target_compile_options(nfsu2_android PRIVATE -O2 -mcpu=cortex-a76 -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Werror -Wno-missing-field-initializers)
 target_link_options(nfsu2_android PRIVATE "-uANativeActivity_onCreate")
 target_link_libraries(nfsu2_android PRIVATE native_app_glue android log vulkan dxvk_android aaudio dl)

@@ -831,6 +831,7 @@ extern "C" recomp_func_t recomp_lookup(uint32_t va) {
     return hash.find(va);
 }
 extern "C" recomp_func_t recomp_lookup_manual(uint32_t va) {
+    if(va-0x7c000000u<0x04000000u)return nullptr;  // native stubs: recomp_lookup_import resolves them
     if(timerTestActive&&va==timerTestAddress)return timerTestCallback;
     if(generatedTestActive&&va==generatedTestTarget)return generatedTestCallback;
     if(va>=GuestHeaps::firstArena&&va<GuestHeaps::firstArenaEnd&&memory&&memory->readable(va,5)&&read32(va)==0x24748b56u&&*static_cast<const uint8_t*>(ptr(va+4,1))==8){
