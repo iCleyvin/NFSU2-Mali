@@ -27,7 +27,8 @@ Test phone: Tecno Pova 5 (Helio G99, Mali-G57 MC2, 8 GB, Android 14), streamed t
 
 1. **Install the app.** On the phone, download `NFSU2-Mali.apk` from the [latest release](https://github.com/iCleyvin/NFSU2-Mali/releases/latest)
    and open it. Android warns that it is not from the Play Store: tap **Settings**, turn on **Allow from this source** and go back.
-2. **Copy your game to the phone.** On your PC, the game folder is where `SPEED2.EXE` is. Copy that whole folder to the phone,
+2. **Copy your game to the phone.** On your PC, the game folder is where `SPEED2.EXE` is (where it is, what to bring and how,
+   step by step: [If the game is already installed on your PC](#if-the-game-is-already-installed-on-your-pc)). Copy that whole folder to the phone,
    for example to `Download`, or make a `.zip` of it and copy that. With a USB cable: unlock the phone, tap the USB notification and
    choose **File transfer**.
 3. **Open NFSU2 Mali**, tap **Choose the game folder** (or **Or choose a .zip or .iso of it**), choose the language and pick your copy.
@@ -46,6 +47,45 @@ Test phone: Tecno Pova 5 (Helio G99, Mali-G57 MC2, 8 GB, Android 14), streamed t
 
 **Saves and mods** live in the app's folder, `Android/data/dev.cleyvin.nfsu2/files/game`, which you can reach from a PC over USB.
 Mods go in its `mods` folder, as in the original.
+
+## If the game is already installed on your PC
+
+**Where the folder is.** Usually in `C:\Program Files (x86)\EA GAMES\Need for Speed Underground 2` (on 32-bit Windows,
+`C:\Program Files\EA GAMES\Need for Speed Underground 2`). If you installed it somewhere else, the safe way to get there:
+right-click the game's shortcut › **Open file location**. It is the folder that holds `SPEED2.EXE`.
+
+**Check that your version works.** Right-click `SPEED2.EXE` › **Properties**. **Size** must say **4.57 MB (4,800,512 bytes)**:
+that is version 1.2. If it says something else, your game is 1.0 or 1.1: install EA's official 1.2 patch on the PC and check
+again. A modified `SPEED2.EXE` (no-CD, from a repack) does not work either: the app refuses it and tells you why.
+
+**What to bring.** The easiest is to copy **the whole folder** (about 1.9 GB; Windows shows 1.72 GB): the app keeps only what the
+game uses and leaves the rest. What it uses is this:
+
+| | Roughly |
+|---|---|
+| `SPEED2.EXE`, the game | 4.6 MB |
+| The folders `CARS`, `TRACKS`, `MOVIES`, `SDATA`, `FRONTEND`, `NIS`, `GLOBAL`, `SOUND`, `LANGUAGES`, `CREDITS` and `SUBTITLES` (it does not start without them) | 1.8 GB, mostly `CARS` and `TRACKS` |
+| `memcard`, with the language texts | 12 KB |
+| `server.dll` and `server.cfg`, to host LAN races (without them you can join one, but not host it) | 290 KB |
+
+Not needed, and the app does not copy them even if they are there: the uninstaller (`unins…`), icons (`.ico`), shortcuts, `.bat`
+files and the languages you do not choose (yours and English are kept). The game does not read `00000000.016` and
+`00000000.256`: it does not matter whether they come. **Your PC saves do not come this way**: Windows does not keep them in the game
+folder, so on the phone you start a new game.
+
+**Space.** About 2 GB for the copy you bring to the phone and another 2 GB for the game the app prepares. Once the app says the
+game is ready, you can delete the copy.
+
+**Three ways to bring it to the phone:**
+
+1. **With a USB cable.** Unlock the phone and plug it into the PC. Tap the USB notification and choose **File transfer**. In
+   Windows Explorer open the phone › **Internal storage** › `Download` and drag the game folder there. In the app, tap
+   **Choose the game folder** and pick it in `Download`.
+2. **In a `.zip`.** On the PC, right-click the folder › **Send to** › **Compressed (zipped) folder** (on Windows 11, also
+   **Compress to ZIP file**). Bring the `.zip` by cable as above, or upload it to the cloud and **download it to the phone**: the
+   app needs the file on the phone, not in the cloud. In the app, tap **Or choose a .zip or .iso of it**.
+3. **With a microSD card**, if your phone has a slot. Copy the folder to the card on the PC, put it in the phone and pick the
+   folder on the card. If the app cannot read it there, it tells you so: copy it to `Download` first.
 
 ## Speed
 

@@ -29,7 +29,8 @@ Wii U a 854x480.
 
 1. **Instala la app.** En el teléfono, descarga `NFSU2-Mali.apk` de la [última versión](https://github.com/iCleyvin/NFSU2-Mali/releases/latest)
    y ábrelo. Android avisa de que no viene de la Play Store: toca **Ajustes**, activa **Permitir de esta fuente** y vuelve.
-2. **Copia tu juego al teléfono.** En tu PC, la carpeta del juego es la que tiene `SPEED2.EXE`. Copia esa carpeta entera al
+2. **Copia tu juego al teléfono.** En tu PC, la carpeta del juego es la que tiene `SPEED2.EXE` (dónde está, qué llevar y cómo,
+   paso a paso: [Si ya tienes el juego instalado en tu PC](#si-ya-tienes-el-juego-instalado-en-tu-pc)). Copia esa carpeta entera al
    teléfono, por ejemplo a `Download`, o haz un `.zip` de ella y copia ese. Con un cable USB: desbloquea el teléfono, toca el
    aviso del USB y elige **Transferir archivos**.
 3. **Abre NFSU2 Mali**, toca **Elegir la carpeta del juego** (u **O elegir un .zip o .iso de ella**), elige el idioma y tu copia. La app
@@ -49,6 +50,46 @@ Wii U a 854x480.
 
 **Las partidas y los mods** viven en la carpeta de la app, `Android/data/dev.cleyvin.nfsu2/files/game`, a la que llegas desde
 un PC por USB. Los mods van en su carpeta `mods`, como en el original.
+
+## Si ya tienes el juego instalado en tu PC
+
+**Dónde está la carpeta.** Suele estar en `C:\Program Files (x86)\EA GAMES\Need for Speed Underground 2` (en un Windows de
+32 bits, `C:\Program Files\EA GAMES\Need for Speed Underground 2`). Si la instalaste en otro sitio, la forma segura de llegar:
+clic derecho en el acceso directo del juego › **Abrir la ubicación del archivo**. Es la carpeta que tiene `SPEED2.EXE`.
+
+**Comprueba que tu versión sirve.** Clic derecho en `SPEED2.EXE` › **Propiedades**. En **Tamaño** tiene que poner
+**4,57 MB (4.800.512 bytes)**: es la versión 1.2. Si pone otra cosa, tu juego es la 1.0 o la 1.1: instala en el PC el parche
+oficial 1.2 de EA y vuelve a mirarlo. Un `SPEED2.EXE` modificado (no-CD, de un repack) tampoco sirve: la app lo rechaza y te
+dice por qué.
+
+**Qué hay que llevar.** Lo más fácil es copiar **la carpeta entera** (unos 1,9 GB; Windows la muestra como 1,72 GB): la app se
+queda sola con lo que usa el juego y descarta el resto. Lo que usa es esto:
+
+| | Ocupa, más o menos |
+|---|---|
+| `SPEED2.EXE`, el juego | 4,6 MB |
+| Las carpetas `CARS`, `TRACKS`, `MOVIES`, `SDATA`, `FRONTEND`, `NIS`, `GLOBAL`, `SOUND`, `LANGUAGES`, `CREDITS` y `SUBTITLES` (sin ellas no arranca) | 1,8 GB, casi todo en `CARS` y `TRACKS` |
+| `memcard`, con los textos de los idiomas | 12 KB |
+| `server.dll` y `server.cfg`, para crear carreras LAN (sin ellos puedes unirte a una, pero no crearla) | 290 KB |
+
+No hacen falta, y la app no los copia aunque estén: el desinstalador (`unins…`), los iconos (`.ico`), los accesos directos, los
+`.bat` y los idiomas que no elijas (se guardan el tuyo y el inglés). `00000000.016` y `00000000.256` no los lee el juego: da igual
+que vayan. **Tus partidas del PC no se pasan así**: Windows no las guarda en la carpeta del juego, así que en el teléfono empiezas
+una partida nueva.
+
+**Espacio.** Unos 2 GB para la copia que pasas al teléfono y otros 2 GB para el juego que prepara la app. Cuando la app diga que
+el juego está listo, puedes borrar la copia.
+
+**Tres formas de pasarla al teléfono:**
+
+1. **Por cable USB.** Desbloquea el teléfono y conéctalo al PC. Toca el aviso del USB y elige **Transferir archivos**. En el
+   Explorador de Windows abre el teléfono › **Almacenamiento interno** › `Download` y arrastra ahí la carpeta del juego. En la app,
+   toca **Elegir la carpeta del juego** y elígela en `Download`.
+2. **En un `.zip`.** En el PC, clic derecho en la carpeta › **Enviar a** › **Carpeta comprimida (en zip)** (en Windows 11, también
+   **Comprimir en archivo ZIP**). Pasa el `.zip` por cable como arriba, o súbelo a la nube y **descárgalo al teléfono**: la app
+   necesita el archivo en el teléfono, no en la nube. En la app, toca **O elegir un .zip o .iso de ella**.
+3. **Con una tarjeta microSD**, si tu teléfono tiene ranura. Copia la carpeta a la tarjeta en el PC, ponla en el teléfono y elige
+   la carpeta en la tarjeta. Si la app no puede leerla ahí, te lo dice: cópiala antes a `Download`.
 
 ## Velocidad
 
