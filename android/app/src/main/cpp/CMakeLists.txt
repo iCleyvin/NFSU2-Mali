@@ -71,7 +71,7 @@ target_compile_options(nfs_guest PRIVATE -O2 -w -fwrapv -fno-strict-aliasing -fe
 # files, which also removes their guest register save/reload. No debug info:
 # it only slows the build of 9M generated lines.
 option(NFS_GUEST_LTO "ThinLTO over the lifted game code" ON)
-target_compile_options(nfs_guest PRIVATE -g0 -fvisibility=hidden)
+target_compile_options(nfs_guest PRIVATE -g0 -fvisibility=hidden -mcpu=cortex-a76)
 # ARMv7: guest data is only as aligned as x86 needed, but the lifted code reads
 # floats and doubles through plain pointers, and the compiler would use
 # LDRD/STRD/VLDR, which fault on such addresses (SIGBUS BUS_ADRALN). ARM64
@@ -108,7 +108,7 @@ if(SERVER_GEN_SOURCES)
 endif()
 target_compile_features(nfsu2_android PRIVATE cxx_std_17)
 target_compile_definitions(nfsu2_android PRIVATE VK_USE_PLATFORM_ANDROID_KHR)
-target_compile_options(nfsu2_android PRIVATE -O2 -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Werror -Wno-missing-field-initializers)
+target_compile_options(nfsu2_android PRIVATE -O2 -mcpu=cortex-a76 -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Werror -Wno-missing-field-initializers)
 target_link_options(nfsu2_android PRIVATE "-uANativeActivity_onCreate")
 target_link_libraries(nfsu2_android PRIVATE native_app_glue android log vulkan dxvk_android aaudio dl)
 if(NFS_GUEST_LTO)
@@ -133,4 +133,23 @@ if(NFS_CUSTOM_DRIVERS)
     endforeach()
     # adrenotools opens these from nativeLibraryDir at run time.
     add_dependencies(nfsu2_android main_hook file_redirect_hook gsl_alloc_hook hook_impl)
+endif()
+
+# PGO. NFS_PGO_GENERATE instruments the game code and the runtime (the profile is dumped to
+# <game folder>/pgo/nfsu2.profraw every 20 s; creating <game folder>/pgo/reset zeroes the counters);
+# NFS_PGO_USE optimises with the given .profdata.
+option(NFS_PGO_GENERATE "Instrumented build for PGO" OFF)
+set(NFS_PGO_USE "" CACHE FILEPATH "Perfil .profdata para optimizar")
+if(NFS_PGO_GENERATE)
+    foreach(t nfs_guest nfsu2_android)
+        target_compile_options(${t} PRIVATE -fprofile-generate)
+    endforeach()
+    target_link_options(nfsu2_android PRIVATE -fprofile-generate)
+    target_compile_definitions(nfsu2_android PRIVATE NFS_PGO_GENERATE)
+elseif(NFS_PGO_USE)
+    foreach(t nfs_guest nfsu2_android)
+        target_compile_options(${t} PRIVATE -fprofile-use=${NFS_PGO_USE} -Wno-profile-instr-unprofiled
+            -Wno-profile-instr-out-of-date -Wno-backend-plugin)
+    endforeach()
+    target_link_options(nfsu2_android PRIVATE -fprofile-use=${NFS_PGO_USE})
 endif()

@@ -388,7 +388,34 @@ static void configurePipelineCache(android_app* app){
     setenv("DXVK_STATE_CACHE","1",1);
     __android_log_print(ANDROID_LOG_INFO,"NFSU2","DXVK persistent pipeline state cache: %s",directory.c_str());
 }
+#ifdef NFS_PGO_GENERATE
+// PGO: dump the profile periodically (the game process almost never exits cleanly).
+extern "C" {
+void __llvm_profile_set_filename(const char*);
+void __llvm_profile_reset_counters(void);
+int __llvm_profile_write_file(void);
+}
+#include <sys/stat.h>
+#include <unistd.h>
+static void startPgoDumper(){
+    static bool started=false;if(started)return;started=true;
+    std::thread([]{
+        mkdir("/sdcard/nfsu2/pgo",0777);
+        __llvm_profile_set_filename("/sdcard/nfsu2/pgo/nfsu2.profraw");
+        for(;;){
+            std::this_thread::sleep_for(std::chrono::seconds(20));
+            if(access("/sdcard/nfsu2/pgo/reset",F_OK)==0){__llvm_profile_reset_counters();unlink("/sdcard/nfsu2/pgo/reset");
+                __android_log_print(ANDROID_LOG_INFO,"NFSU2","PGO: contadores a cero");continue;}
+            int r=__llvm_profile_write_file();
+            __android_log_print(ANDROID_LOG_INFO,"NFSU2","PGO: perfil volcado (%d)",r);
+        }
+    }).detach();
+}
+#endif
 void android_main(android_app* app) {
+#ifdef NFS_PGO_GENERATE
+    startPgoDumper();
+#endif
     configurePipelineCache(app);
     Host host; app->userData = &host; app->onAppCmd = onCommand;app->onInputEvent=onInput;
     try {
