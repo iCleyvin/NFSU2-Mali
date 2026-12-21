@@ -57,6 +57,7 @@ void exitThread(){
 }
 void* guestThreadEntry(void* context){
     stayOnPerformanceCores();
+    pthread_setname_np(pthread_self(),"nfs-invitado");  // a name the system can match to place the game's threads on cores
     insideGuestThread=true;
     auto& thread=*static_cast<GuestThread*>(context);
     std::unique_lock<MachineMutex> lease(machine);machineLease=&lease;guestThreadId=thread.id;
