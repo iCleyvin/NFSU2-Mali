@@ -218,9 +218,7 @@ public final class GameActivity extends NativeActivity {
         windowParams.preferredRefreshRate=Math.min(120,refresh);getWindow().setAttributes(windowParams);
         // Launcher options travel as extras; a direct start (adb, recents) falls back to the saved ones.
         Intent launch = getIntent();
-        DisplayMetrics metrics = new DisplayMetrics(); getWindowManager().getDefaultDisplay().getRealMetrics(metrics);
-        int[] size = GameOptions.renderSize(this, Math.max(metrics.widthPixels, metrics.heightPixels),
-                Math.min(metrics.widthPixels, metrics.heightPixels));
+        int[] size = GameOptions.renderSize(this);
         nativeResolution(launch.getIntExtra("renderWidth", size[0]), launch.getIntExtra("renderHeight", size[1]));
         String language = launch.getStringExtra("language");
         nativeLanguage(language != null ? language : GameOptions.language(this));

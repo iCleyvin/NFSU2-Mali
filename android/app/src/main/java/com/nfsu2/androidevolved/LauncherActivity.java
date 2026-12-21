@@ -565,10 +565,7 @@ public final class LauncherActivity extends Activity {
         if (processes != null) for (android.app.ActivityManager.RunningAppProcessInfo process : processes)
             if (process.uid == android.os.Process.myUid() && process.processName.equals(getPackageName() + ":game"))
                 android.os.Process.killProcess(process.pid);
-        DisplayMetrics metrics = new DisplayMetrics();
-        getWindowManager().getDefaultDisplay().getRealMetrics(metrics);
-        int[] size = GameOptions.renderSize(this, Math.max(metrics.widthPixels, metrics.heightPixels),
-                Math.min(metrics.widthPixels, metrics.heightPixels));
+        int[] size = GameOptions.renderSize(this);
         String[] loader = GpuDrivers.loaderArguments(this);
         startActivity(new Intent(this, GameActivity.class)
                 .putExtra("language", GameOptions.language(this))

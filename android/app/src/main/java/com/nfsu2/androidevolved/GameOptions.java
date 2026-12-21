@@ -25,9 +25,10 @@ final class GameOptions {
 
     static final Option[] ALL = {
             new Option(RESOLUTION, "Resolución interna", "75",
-                    new String[] {"100", "75", "50", "720"},
-                    new String[] {"Nativa · máxima calidad", "75% · equilibrada", "50% · máximo rendimiento",
-                            "1280×720 · 16:9"}),
+                    new String[] {"100", "117", "125", "133", "720", "75", "50"},
+                    new String[] {"Nativa · píxel exacto", "117% · texto algo más fino",
+                            "125% · supermuestreo ligero", "133% · supermuestreo medio",
+                            "1280×720 · supermuestreo alto (150%)", "75% · equilibrada", "50% · máximo rendimiento"}),
             new Option(FPS, "Límite de FPS", "120",
                     new String[] {"30", "60", "90", "120", "0"},
                     new String[] {"30 FPS · ahorra batería", "60 FPS", "90 FPS", "120 FPS", "Sin límite"}),
@@ -95,5 +96,19 @@ final class GameOptions {
         if (value.equals("720")) return new int[] {1280, 720};
         float scale = Integer.parseInt(value) / 100f;
         return new int[] {Math.round(width * scale / 2f) * 2, Math.round(height * scale / 2f) * 2};
+    }
+
+    /** Render size for the game window: the display minus the camera cutout, which the window does not cover. */
+    static int[] renderSize(android.app.Activity activity) {
+        android.util.DisplayMetrics metrics = new android.util.DisplayMetrics();
+        android.view.Display display = activity.getWindowManager().getDefaultDisplay();
+        display.getRealMetrics(metrics);
+        int width = metrics.widthPixels, height = metrics.heightPixels;
+        android.view.DisplayCutout cutout = display.getCutout();
+        if (cutout != null) {
+            width -= cutout.getSafeInsetLeft() + cutout.getSafeInsetRight();
+            height -= cutout.getSafeInsetTop() + cutout.getSafeInsetBottom();
+        }
+        return renderSize(activity, Math.max(width, height), Math.min(width, height));
     }
 }

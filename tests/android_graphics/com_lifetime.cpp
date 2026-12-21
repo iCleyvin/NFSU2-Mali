@@ -64,8 +64,8 @@ int main(){try {
     require(invoke(faceHandle,2)==0&&cube.refs==0&&objects.empty()&&addresses.empty(),
         "Cube wrapper or delegated face remained after final release");
     auto modes=androidRenderModes(2340,1080,1170,540);
-    require(modes[0].width==584&&modes[0].height==270&&modes[1].width==1170&&modes[1].height==540,"Scaled Android modes differ");
-    require(modes[2].width==1754&&modes[2].height==810&&modes[3].width==2340&&modes[3].height==1080,"Native Android modes differ");
+    require(modes[0].width==2340&&modes[0].height==1080&&modes[1].width==2734&&modes[1].height==1262,"Native Android modes differ");
+    require(modes[2].width==2926&&modes[2].height==1350&&modes[3].width==3112&&modes[3].height==1436,"Supersampled Android modes differ");
     require(modes[4].width==1280&&modes[4].height==720&&modes[5].width==1170&&modes[5].height==540,"Fallback/launch Android modes differ");
     std::puts("COM lifetime and Android modes passed: parent counts, alias identity, balanced native ownership, cleanup and scaled/native/launch sizes");return 0;
 }catch(const std::exception& error){std::fprintf(stderr,"%s\n",error.what());return 1;}}

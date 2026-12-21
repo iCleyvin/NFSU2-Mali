@@ -887,7 +887,8 @@ void configureAndroidResolutionModes(){
         uint32_t capacity=i<2?8:12;
         if(std::strcmp(static_cast<const char*>(ptr(labels[i],capacity)),original[i]))throw GuestStop("Unexpected original resolution label");
         std::memset(ptr(labels[i],capacity),0,capacity);
-        if(i<4)std::snprintf(static_cast<char*>(ptr(labels[i],capacity)),capacity,"%u%%",(i+1)*25);
+        static const unsigned percents[]={100,117,125,133};  // the same steps as android_resolution.h
+        if(i<4)std::snprintf(static_cast<char*>(ptr(labels[i],capacity)),capacity,"%u%%",percents[i]);
         else std::snprintf(static_cast<char*>(ptr(labels[i],capacity)),capacity,"%ux%u",guestRenderModes[i].width,guestRenderModes[i].height);
         write32(0x800538+i*4,guestRenderModes[i].width);write32(0x800550+i*4,guestRenderModes[i].height);
     }
