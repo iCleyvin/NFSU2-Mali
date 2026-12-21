@@ -32,7 +32,8 @@ public final class GpuProbeActivity extends Activity {
             String result;
             try { result = nativeGpuReport(loader[0], loader[1], loader[2], loader[3]); }
             catch (Exception | LinkageError error) {
-                result = "{\"probeError\":" + JSONObject.quote(getString(R.string.probe_run_failed, error.getClass().getSimpleName()))
+                result = "{\"probeError\":" + JSONObject.quote(getString(R.string.probe_run_failed,
+                        error.getClass().getSimpleName() + (error.getMessage() == null ? "" : ": " + error.getMessage())))
                         + ",\"driverLoadFailed\":true}";
             }
             String report = result;

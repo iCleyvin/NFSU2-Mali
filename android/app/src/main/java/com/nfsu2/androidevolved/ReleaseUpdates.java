@@ -26,7 +26,7 @@ final class ReleaseUpdates {
     static SharedPreferences prefs(Context context) { return context.getSharedPreferences("nfsu2_updates", 0); }
     static String installed(Context context) {
         try { return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName; }
-        catch (Exception ignored) { return "0.0.0"; }
+        catch (Exception ignored) { return "0.0.0"; }  // the app's own package is always there
     }
     static void check(Context context, boolean force, Consumer<Result> callback) {
         Context app = context.getApplicationContext();
@@ -34,7 +34,7 @@ final class ReleaseUpdates {
         Thread worker = new Thread(() -> {
             Result result;
             try { result = fetch(app, force); }
-            catch (Exception error) { result = new Result(null, null, app.getString(R.string.updates_check_failed)); }
+            catch (Exception error) { result = new Result(null, null, app.getString(R.string.updates_check_failed_detail, networkError(app, error))); }
             Result value = result;
             main.post(() -> callback.accept(value));
         }, "GitHubReleaseCheck");
@@ -50,7 +50,7 @@ final class ReleaseUpdates {
     static String pendingWhatsNew(Context context) {
         android.content.pm.PackageInfo info;
         try { info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0); }
-        catch (Exception ignored) { return null; }
+        catch (Exception ignored) { return null; }  // the app's own package is always there
         long current = info.getLongVersionCode();
         SharedPreferences prefs = prefs(context);
         long previous = prefs.getLong("seen_version_code", 0);
@@ -66,11 +66,18 @@ final class ReleaseUpdates {
 
     static void whatsNewSeen(Context context) { prefs(context).edit().remove("whats_new").apply(); }
 
-    /** Release notes of a version (GitHub release v{version}) as plain text, or null if unavailable. */
-    static void releaseNotes(Context context, String version, Consumer<String> callback) {
+    /** Release notes as plain text, or why they could not be read. */
+    static final class Notes {
+        final String text, error;
+        Notes(String text, String error) { this.text = text; this.error = error; }
+    }
+
+    /** Release notes of a version (GitHub release v{version}). */
+    static void releaseNotes(Context context, String version, Consumer<Notes> callback) {
+        Context app = context.getApplicationContext();
         Handler main = new Handler(Looper.getMainLooper());
         Thread worker = new Thread(() -> {
-            String notes = null;
+            String notes = null, error = null;
             try {
                 HttpsURLConnection connection = (HttpsURLConnection) new URL(
                         "https://api.github.com/repos/iCleyvin/NFSU2-Mali/releases/tags/v" + Uri.encode(version)).openConnection();
@@ -78,20 +85,40 @@ final class ReleaseUpdates {
                 connection.setRequestProperty("Accept", "application/vnd.github+json");
                 connection.setRequestProperty("User-Agent", "NFSU2-Mali/" + version);
                 try {
-                    if (connection.getResponseCode() == 200) {
+                    int code = connection.getResponseCode();
+                    if (code == 404) error = app.getString(R.string.whats_new_not_published, version);
+                    else if (code != 200) error = httpError(app, code);
+                    else {
                         ByteArrayOutputStream body = new ByteArrayOutputStream();
                         try (InputStream input = connection.getInputStream()) {
                             byte[] buffer = new byte[8192]; int n;
                             while ((n = input.read(buffer)) != -1 && body.size() < 512 * 1024) body.write(buffer, 0, n);
                         }
                         notes = plainText(new JSONObject(new String(body.toByteArray(), StandardCharsets.UTF_8)).optString("body"));
+                        if (notes == null) error = app.getString(R.string.whats_new_empty, version);
                     }
                 } finally { connection.disconnect(); }
-            } catch (Exception ignored) { }
-            String value = notes;
+            } catch (Exception failure) { error = networkError(app, failure); }
+            Notes value = new Notes(notes, error);
             main.post(() -> callback.accept(value));
         }, "GitHubReleaseNotes");
         worker.setDaemon(true); worker.start();
+    }
+
+    /** An HTTP answer other than 200, in the player's words. */
+    private static String httpError(Context context, int code) {
+        return code == 403 || code == 429 ? context.getString(R.string.net_rate_limited, code) : context.getString(R.string.net_http, code);
+    }
+
+    /** Why GitHub could not be reached, in the player's words, with Java's own text after it. */
+    static String networkError(Context context, Exception error) {
+        String detail = error.getClass().getSimpleName() + (error.getMessage() == null ? "" : ": " + error.getMessage());
+        if (error instanceof java.net.UnknownHostException) return context.getString(R.string.net_no_dns) + " (" + detail + ")";
+        if (error instanceof java.net.SocketTimeoutException) return context.getString(R.string.net_timeout) + " (" + detail + ")";
+        if (error instanceof javax.net.ssl.SSLException) return context.getString(R.string.net_tls) + " (" + detail + ")";
+        if (error instanceof java.net.ConnectException) return context.getString(R.string.net_refused) + " (" + detail + ")";
+        if (error instanceof org.json.JSONException) return context.getString(R.string.net_bad_answer) + " (" + detail + ")";
+        return error.getClass() == IOException.class && error.getMessage() != null ? error.getMessage() : detail;
     }
 
     /** Markdown of a release body to readable dialog text. */
@@ -127,12 +154,12 @@ final class ReleaseUpdates {
                         .putString("latest_tag", "").putString("latest_url", REPO + "releases").apply();
                 return new Result("", REPO + "releases", null);
             }
-            if (code != 200) throw new IOException("GitHub no disponible");
+            if (code != 200) throw new IOException(httpError(context, code));
             ByteArrayOutputStream body = new ByteArrayOutputStream();
             try (InputStream input = connection.getInputStream()) {
                 byte[] buffer = new byte[8192]; int n;
                 while ((n = input.read(buffer)) != -1) {
-                    if (body.size() + n > 512 * 1024) throw new IOException("Respuesta demasiado grande");
+                    if (body.size() + n > 512 * 1024) throw new IOException(context.getString(R.string.net_too_big));
                     body.write(buffer, 0, n);
                 }
             }

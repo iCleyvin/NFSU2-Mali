@@ -24,20 +24,34 @@ final class GpuDrivers {
     private static File root(Context context) {
         File root = new File(context.getFilesDir(), "gpu_drivers"); root.mkdirs(); return root;
     }
-    static List<Driver> list(Context context) {
+    static List<Driver> list(Context context) { return scan(context, null); }
+
+    /** The imported drivers that cannot be used, each with why ("folder: reason"), for the driver dialog. */
+    static List<String> broken(Context context) {
+        List<String> broken = new ArrayList<>();
+        scan(context, broken);
+        return broken;
+    }
+
+    private static List<Driver> scan(Context context, List<String> broken) {
         List<Driver> result = new ArrayList<>();
         File[] dirs = root(context).listFiles(File::isDirectory);
         if (dirs != null) for (File dir : dirs) {
+            if (dir.getName().startsWith(".")) continue;  // an import in progress or left by a cut one
+            String name = dir.getName();
             try {
-                if (dir.getName().startsWith(".")) continue;
                 JSONObject meta = new JSONObject(new String(Files.readAllBytes(new File(dir, "driver.json").toPath()), StandardCharsets.UTF_8));
+                name = meta.optString("name", name);
                 String library = meta.getString("libraryName");
-                if (!library.matches("[A-Za-z0-9_.+-]+\\.so")) continue;
+                if (!library.matches("[A-Za-z0-9_.+-]+\\.so")) throw new IOException(context.getString(R.string.driver_bad_library_name));
                 File loadDir = new File(dir, meta.getString("folder"));
-                if (!loadDir.getCanonicalPath().startsWith(dir.getCanonicalPath() + "/")) continue;
-                if (new File(loadDir, library).isFile())
-                    result.add(new Driver(dir.getName(), meta.getString("name"), loadDir, library));
-            } catch (Exception ignored) { }
+                if (!loadDir.getCanonicalPath().startsWith(dir.getCanonicalPath() + "/")) throw new IOException(context.getString(R.string.driver_bad_path));
+                if (!new File(loadDir, library).isFile()) throw new IOException(context.getString(R.string.driver_library_missing, library));
+                result.add(new Driver(dir.getName(), meta.getString("name"), loadDir, library));
+            } catch (Exception error) {
+                if (broken != null) broken.add(name + ": " + (error instanceof IOException && !(error instanceof java.nio.file.NoSuchFileException)
+                        ? error.getMessage() : GameFiles.explain(context, error)));
+            }
         }
         result.sort(Comparator.comparing(d -> d.name.toLowerCase(Locale.ROOT)));
         return result;

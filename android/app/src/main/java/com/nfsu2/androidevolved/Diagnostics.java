@@ -51,8 +51,33 @@ final class Diagnostics {
                             + (exit.getDescription() == null ? "" : " (" + exit.getDescription() + ")");
                 }
             }
-        } catch (RuntimeException ignored) { }
+        } catch (RuntimeException error) {
+            // Android refused its exit history: a crash then goes unasked, but the report still carries game.log.
+            android.util.Log.w("NFSU2", "Exit reasons unavailable", error);
+        }
         return null;
+    }
+
+    /**
+     * What the game's own log (game_log.h, crash_report.h) says about how the last session ended, in the player's
+     * words, or null: files the game looked for and did not find, a message the game showed, and the error it
+     * stopped on. Read after a crash, when game.log is still the session that crashed.
+     */
+    static String crashCause(Context context) {
+        String missing = null, message = null, stop = null;
+        for (String line : session(new File(context.getFilesDir(), "game.log")).split("\n")) {
+            int at;
+            if ((at = line.indexOf("Guest missing files: ")) >= 0) missing = line.substring(at + "Guest missing files: ".length()).trim();
+            else if ((at = line.indexOf("Guest MessageBoxA from ")) >= 0) message = line.substring(line.indexOf(": ", at) + 2).trim();
+            else if ((at = line.indexOf("integration boundary: ")) >= 0 && !line.contains("ExitProcess("))
+                stop = line.substring(at + "integration boundary: ".length()).trim();
+            else if ((at = line.indexOf("Guest crash: ")) >= 0 || (at = line.indexOf("Guest stall")) >= 0) stop = line.substring(at).trim();
+        }
+        StringBuilder text = new StringBuilder();
+        if (missing != null) text.append(context.getString(R.string.crash_missing_files, missing));
+        if (message != null) text.append(text.length() == 0 ? "" : "\n\n").append(context.getString(R.string.crash_game_message, message));
+        if (stop != null) text.append(text.length() == 0 ? "" : "\n\n").append(context.getString(R.string.crash_last_error, stop));
+        return text.length() == 0 ? null : text.toString();
     }
 
     static void acknowledgeCrashes(Context context) {
@@ -74,6 +99,7 @@ final class Diagnostics {
         File directory = new File(context.getCacheDir(), "reports");
         if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException(context.getString(R.string.report_create_failed));
         File[] old = directory.listFiles();
+        // Old reports in the cache: one left behind does no harm, Android clears the cache when it needs room.
         if (old != null) for (File file : old)
             if (file.isFile() && file.lastModified() < System.currentTimeMillis() - TimeUnit.DAYS.toMillis(7)) file.delete();
         String date = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
@@ -144,7 +170,10 @@ final class Diagnostics {
                 text.append(parts[0]).append(' ').append(parts[1]).append(" 0 0 ").append(parts[2]).append(' ')
                         .append(parts[3], 0, colon).append(" : ").append(parts[3].substring(colon + 2)).append('\n');
             }
-        } catch (IOException error) { return ""; }
+        } catch (IOException error) {
+            // Said in the report, in the line layout compact() reads, instead of a silently empty session.
+            return "00-00 00:00:00.000 0 0 E NFSU2 : No se pudo leer " + log.getName() + ": " + error + "\n";
+        }
         return text.toString();
     }
 

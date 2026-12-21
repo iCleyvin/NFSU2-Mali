@@ -36,14 +36,17 @@ final class GameMods {
         return names;
     }
 
-    /** Creates the folder and its instructions, so players find where mods go. */
-    static void prepare() {
+    /** Creates the folder and its instructions, so players find where mods go; says why it could not, or null. */
+    static String prepare(android.content.Context context) {
         File folder = folder();
-        if (!folder.isDirectory() && !folder.mkdirs()) return;
+        if (!folder.isDirectory() && !folder.mkdirs())
+            return context.getString(R.string.mods_folder_failed, folder.getPath(),
+                    context.getString(folder.isFile() ? R.string.cause_file_in_the_way : R.string.cause_unknown_folder));
         File readme = new File(folder, "LEEME.txt");
-        if (readme.exists()) return;
+        if (readme.exists()) return null;
         try (FileOutputStream output = new FileOutputStream(readme)) { output.write(README.getBytes(StandardCharsets.UTF_8)); }
-        catch (Exception ignored) { }
+        catch (Exception error) { return context.getString(R.string.mods_readme_failed, readme.getPath(), GameFiles.explain(context, error)); }
+        return null;
     }
 
     /** Mod names in load order (a later one wins); "(mods)" stands for game folders copied straight into mods/. */
