@@ -33,7 +33,7 @@ MSVC x86 reference build. CRT bring-up is connected; the APK is not playable.
   The application checks readable data folders and executable header/size.
   Android 11+ uses the all-files access settings screen; Android 8–10 requests
   read permission. Files remain external to the APK.
-- Launcher icon from `ICONO/ICONO.png`, and a diagnostic status overlay.
+- Launcher icon (`drawable/icono.png`), and a diagnostic status overlay.
 
 ## Build and inspect
 

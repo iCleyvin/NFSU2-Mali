@@ -3,7 +3,7 @@
 ## Artifact and device
 
 - App: `com.nfsu2.androidevolved`, version `0.1.0-bootstrap`, ARM64 debug APK.
-- Icon: exact `ICONO/ICONO.png` packaged as `drawable/icono.png`.
+- Icon: `drawable/icono.png`, with the adaptive layers in `drawable-nodpi/ic_launcher_*.png`.
 - Device: Samsung SM-S938B, Android API 36, Adreno 830.
 - Vulkan physical-device API reported: 1.3. The instance requests Vulkan 1.1,
   and device initialization enables only VK_KHR_swapchain, without optional
