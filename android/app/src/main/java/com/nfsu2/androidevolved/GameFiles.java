@@ -4,29 +4,44 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
+import android.provider.OpenableColumns;
+import android.system.ErrnoException;
+import android.system.OsConstants;
 
+import java.io.EOFException;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.channels.FileChannel;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
 
 /**
  * The player's copy of the game, prepared once in the app's own folder (Android/data/&lt;app&gt;/files/game):
- * from the folder of the game installed on a PC, or a ZIP of it. Only what the game reads is copied, in the
- * chosen language plus English (the game falls back to it). Files already there with the same size are kept,
- * so a cut copy goes on where it stopped and saves and mods in the folder stay.
+ * from the folder of the game installed on a PC, a ZIP of it, or a disc image that holds it (DiscImage). Only what
+ * the game reads is copied, in the chosen language plus English (the game falls back to it). Files already there
+ * with the same size are kept, so a cut copy goes on where it stopped and saves and mods in the folder stay.
+ * Every failure reaches the player as a {@link Refused} in their language that names the file and what to do.
  */
 final class GameFiles {
     /** The SPEED2.EXE the game's code was translated from (PC 1.2, 4 800 512 bytes). */
     static final String EXE_SHA256 = "f9dd86c054878ce6276beb07c1fd61874f7a1e4bf1f241b084c65b73e24168a7";
+    static final long EXE_SIZE = 4_800_512L;
     private static final String EXE = "speed2.exe", DONE = ".prepared";
     /** What the game cannot start without (game_data.h checks the same folders). */
     static final String[] FOLDERS = {"CARS", "CREDITS", "FRONTEND", "GLOBAL", "LANGUAGES", "MOVIES", "NIS", "SDATA",
@@ -50,6 +65,7 @@ final class GameFiles {
     /** Why a copy cannot be used, in words for the player. */
     static final class Refused extends IOException {
         Refused(String message) { super(message); }
+        Refused(String message, Throwable cause) { super(message, cause); }
     }
 
     interface Progress { void update(long done, long total); }
@@ -66,6 +82,12 @@ final class GameFiles {
         return new File(root, DONE).isFile() && new File(root, "SPEED2.EXE").isFile();
     }
 
+    /** Marks the prepared game as not ready, so the launcher offers to prepare it again (the files stay). */
+    static void unprepare(Context context) throws IOException {
+        File done = new File(root(context), DONE);
+        if (done.exists() && !done.delete()) throw new Refused(context.getString(R.string.err_delete, done.getPath()));
+    }
+
     static Language language(String guest) {
         for (Language language : LANGUAGES) if (language.guest.equals(guest)) return language;
         return LANGUAGES[0];
@@ -77,6 +99,25 @@ final class GameFiles {
         for (Language language : LANGUAGES)
             if (new File(root(context), "LANGUAGES/" + language.file + ".bin").isFile()) found.add(language);
         return found;
+    }
+
+    /**
+     * What keeps the prepared game from starting, in the player's words, or null: the same checks as
+     * checkGameData() in game_data.h, made before the game opens so it never ends in a black screen.
+     */
+    static String problem(Context context, String guestLanguage) {
+        File root = root(context), exe = new File(root, "SPEED2.EXE");
+        if (!exe.isFile()) return context.getString(R.string.verify_missing_exe, exe.getPath());
+        if (!exe.canRead()) return context.getString(R.string.verify_unreadable, exe.getPath());
+        if (exe.length() != EXE_SIZE) return context.getString(R.string.verify_bad_size, String.valueOf(exe.length()));
+        for (String folder : FOLDERS) {
+            String[] entries = new File(root, folder).list();
+            if (entries == null || entries.length == 0) return context.getString(R.string.verify_missing_folder, folder);
+        }
+        Language language = language(guestLanguage);
+        if (!new File(root, "LANGUAGES/" + language.file + ".bin").isFile())
+            return context.getString(R.string.verify_missing_language, language.label, "LANGUAGES/" + language.file + ".bin");
+        return null;
     }
 
     /** False for what the game never reads: the other languages and the PC's own files (icons, shortcuts,
@@ -97,141 +138,330 @@ final class GameFiles {
         return true;
     }
 
-    // ---- From a folder ---------------------------------------------------------------------------------
+    // ---- A file to copy, from any source ----------------------------------------------------------------
 
-    private static final class Entry {
-        final String path, id;
+    private interface Opener { InputStream open(Item item) throws IOException; }
+
+    private static final class Item {
+        /** Path in the game folder, and the source's own name for it (for messages). */
+        final String path, shown;
         final long size;
-        Entry(String path, String id, long size) { this.path = path; this.id = id; this.size = size; }
+        final Object handle;
+        Item(String path, String shown, long size, Object handle) { this.path = path; this.shown = shown; this.size = size; this.handle = handle; }
     }
 
-    /** Copies the game from a folder picked with Android's folder picker (the game folder or the one above it). */
-    static void fromFolder(Context context, Uri tree, Language language, Progress progress) throws IOException {
-        ContentResolver resolver = context.getContentResolver();
-        String top = DocumentsContract.getTreeDocumentId(tree);
-        String gameId = findGame(resolver, tree, top, 2);
-        if (gameId == null) throw new Refused(context.getString(R.string.setup_no_exe));
-        List<Entry> files = new ArrayList<>();
-        list(resolver, tree, gameId, "", files);
-        Entry exe = null;
+    /** Checks SPEED2.EXE, then copies what the game uses, keeping what is already there with the same size. */
+    private static void copy(Context context, List<Item> items, Opener opener, Language language, Progress progress) throws IOException {
+        Item exe = null;
         long total = 0;
-        for (Entry file : files) {
-            if (file.path.equalsIgnoreCase("SPEED2.EXE")) exe = file;
-            if (wanted(file.path, language)) total += file.size;
+        for (Item item : items) {
+            if (item.path.equalsIgnoreCase("SPEED2.EXE")) exe = item;
+            if (wanted(item.path, language)) total += item.size;
         }
         if (exe == null) throw new Refused(context.getString(R.string.setup_no_exe));
-        try (InputStream input = resolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, exe.id))) {
-            checkExe(context, input);
-        }
+        try (InputStream input = opener.open(exe)) { checkExe(context, input, exe); }
         File root = prepareRoot(context, total);
         long done = 0;
-        for (Entry file : files) {
-            if (!wanted(file.path, language)) continue;
-            File target = new File(root, file.path);
-            if (!(target.isFile() && target.length() == file.size)) {
-                try (InputStream input = resolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, file.id))) {
-                    write(input, target);
-                }
+        for (Item item : items) {
+            if (!wanted(item.path, language)) continue;
+            File target = new File(root, item.path);
+            if (!(target.isFile() && target.length() == item.size)) {
+                InputStream input;
+                try { input = opener.open(item); }
+                catch (Refused refused) { throw refused; }
+                catch (IOException | RuntimeException error) { throw readFailure(context, item.shown, error); }
+                try (InputStream source = input) { write(context, source, target, item.shown, item.size); }
             }
-            done += file.size;
+            done += item.size;
             progress.update(done, total);
         }
         finish(context, root);
     }
 
-    private static String findGame(ContentResolver resolver, Uri tree, String id, int depth) {
-        List<String[]> children = children(resolver, tree, id);
-        for (String[] child : children) if (child[1].equalsIgnoreCase(EXE) && !isFolder(child)) return id;
+    // ---- From a folder ---------------------------------------------------------------------------------
+
+    /** Copies the game from a folder picked with Android's folder picker (the game folder or one above it). */
+    static void fromFolder(Context context, Uri tree, Language language, Progress progress) throws IOException {
+        ContentResolver resolver = context.getContentResolver();
+        String top = DocumentsContract.getTreeDocumentId(tree);
+        String[] game = findGame(context, resolver, tree, top, "", 2);
+        if (game == null) throw new Refused(context.getString(R.string.setup_no_exe) + installerHint(context, resolver, tree, top));
+        List<Item> items = new ArrayList<>();
+        list(context, resolver, tree, game[0], "", game[1], items);
+        copy(context, items, item -> open(context, resolver, DocumentsContract.buildDocumentUriUsingTree(tree, (String) item.handle), item.shown),
+                language, progress);
+    }
+
+    /** {document id, shown path} of the folder that holds SPEED2.EXE, or null. */
+    private static String[] findGame(Context context, ContentResolver resolver, Uri tree, String id, String shown, int depth) throws Refused {
+        List<String[]> children = children(context, resolver, tree, id, shown);
+        for (String[] child : children) if (child[1].equalsIgnoreCase(EXE) && !isFolder(child)) return new String[] {id, shown};
         if (depth == 0) return null;
         for (String[] child : children) {
             if (!isFolder(child)) continue;
-            String found = findGame(resolver, tree, child[0], depth - 1);
+            String[] found = findGame(context, resolver, tree, child[0], shown + child[1] + "/", depth - 1);
             if (found != null) return found;
         }
         return null;
     }
 
-    private static void list(ContentResolver resolver, Uri tree, String id, String prefix, List<Entry> out) {
-        for (String[] child : children(resolver, tree, id)) {
+    /** What the folder holds instead of the game, when it is an installer (a copied disc). */
+    private static String installerHint(Context context, ContentResolver resolver, Uri tree, String top) {
+        try {
+            Map<String, String> ids = new HashMap<>();
+            List<String> paths = new ArrayList<>();
+            for (String[] child : children(context, resolver, tree, top, "")) {
+                if (isFolder(child)) continue;
+                paths.add(child[1]); ids.put(child[1], child[0]);
+            }
+            CopyFormats.Found found = CopyFormats.installer(paths, path -> {
+                try (InputStream input = open(context, resolver, DocumentsContract.buildDocumentUriUsingTree(tree, ids.get(path)), path)) {
+                    return head(input, 8);
+                }
+            });
+            return found == null ? "" : "\n\n" + installerText(context, found);
+        } catch (IOException error) {
+            // Only a hint added to the main message; the reason it could not be given goes with it.
+            return "\n\n(" + explain(context, error) + ")";
+        }
+    }
+
+    private static void list(Context context, ContentResolver resolver, Uri tree, String id, String prefix, String shown, List<Item> out) throws Refused {
+        for (String[] child : children(context, resolver, tree, id, shown + prefix)) {
             String path = prefix + child[1];
-            if (isFolder(child)) list(resolver, tree, child[0], path + "/", out);
-            else out.add(new Entry(path, child[0], Long.parseLong(child[3])));
+            if (isFolder(child)) list(context, resolver, tree, child[0], path + "/", shown, out);
+            else out.add(new Item(path, shown + path, Long.parseLong(child[3]), child[0]));
         }
     }
 
     private static boolean isFolder(String[] child) { return DocumentsContract.Document.MIME_TYPE_DIR.equals(child[2]); }
 
     /** {id, name, MIME type, size} of each child of a folder. */
-    private static List<String[]> children(ContentResolver resolver, Uri tree, String id) {
+    private static List<String[]> children(Context context, ContentResolver resolver, Uri tree, String id, String shown) throws Refused {
         List<String[]> out = new ArrayList<>();
         String[] columns = {DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                 DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE};
         try (Cursor cursor = resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, id), columns, null, null, null)) {
-            while (cursor != null && cursor.moveToNext())
+            if (cursor == null) throw new Refused(context.getString(R.string.err_list_folder, shown.isEmpty() ? "/" : shown, "null cursor"));
+            while (cursor.moveToNext())
                 out.add(new String[] {cursor.getString(0), cursor.getString(1), cursor.getString(2),
                         String.valueOf(cursor.isNull(3) ? 0 : cursor.getLong(3))});
+        } catch (RuntimeException error) {
+            throw new Refused(context.getString(R.string.err_list_folder, shown.isEmpty() ? "/" : shown, explain(context, error)), error);
         }
         return out;
     }
 
-    // ---- From a ZIP ------------------------------------------------------------------------------------
+    private static InputStream open(Context context, ContentResolver resolver, Uri uri, String shown) throws IOException {
+        InputStream input;
+        try { input = resolver.openInputStream(uri); }
+        catch (IOException | RuntimeException error) { throw readFailure(context, shown, error); }
+        if (input == null) throw new Refused(context.getString(R.string.err_open, shown));
+        return input;
+    }
+
+    // ---- From a file: ZIP or disc image -----------------------------------------------------------------
+
+    /** Copies the game from a picked file, told by its content: a ZIP of the game folder, or a disc image. */
+    static void fromFile(Context context, Uri file, Language language, Progress progress) throws IOException {
+        ContentResolver resolver = context.getContentResolver();
+        String name = displayName(resolver, file);
+        byte[] head;
+        try (InputStream input = open(context, resolver, file, name)) { head = head(input, 64); }
+        catch (Refused refused) { throw refused; }
+        catch (IOException error) { throw readFailure(context, name, error); }
+        if (head.length == 0) throw new Refused(context.getString(R.string.format_empty, name));
+        switch (CopyFormats.sniff(head, name)) {
+            case ZIP: fromZipAnyNames(context, file, name, language, progress); return;
+            case RAR: throw new Refused(context.getString(R.string.format_archive, name, "RAR"));
+            case SEVEN_ZIP: throw new Refused(context.getString(R.string.format_archive, name, "7-Zip"));
+            case GZIP: throw new Refused(context.getString(R.string.format_archive, name, "gzip / tar.gz"));
+            case MS_CAB: case INSTALLSHIELD: case MSI: case INNO:
+                throw new Refused(context.getString(R.string.format_installer_file, name));
+            case PROGRAM: throw new Refused(context.getString(R.string.format_program, name));
+            case DISC_DESCRIPTOR: throw new Refused(context.getString(R.string.format_descriptor, name));
+            default: fromDisc(context, file, name, head, language, progress);
+        }
+    }
+
+    private static String displayName(ContentResolver resolver, Uri uri) {
+        try (Cursor cursor = resolver.query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) return cursor.getString(0);
+        } catch (RuntimeException ignored) {
+            // Only the name shown in messages: the Uri's last part stands in for it.
+        }
+        String last = uri.getLastPathSegment();
+        return last != null ? last : uri.toString();
+    }
+
+    private static byte[] head(InputStream input, int count) throws IOException {
+        byte[] data = new byte[count];
+        int at = 0;
+        for (int read; at < count && (read = input.read(data, at, count - at)) > 0; ) at += read;
+        return java.util.Arrays.copyOf(data, at);
+    }
+
+    /** A ZIP made on Windows may name its files in the old DOS code page instead of UTF-8: then it is read again so. */
+    private static void fromZipAnyNames(Context context, Uri zip, String name, Language language, Progress progress) throws IOException {
+        try {
+            fromZip(context, zip, name, StandardCharsets.UTF_8, language, progress);
+        } catch (Refused refused) {
+            if (!(refused.getCause() instanceof IllegalArgumentException)) throw refused;
+            Charset dos;
+            try { dos = Charset.forName("IBM437"); } catch (RuntimeException unsupported) { throw refused; }
+            fromZip(context, zip, name, dos, language, progress);
+        }
+    }
 
     /** Copies the game from a ZIP of the game folder: one pass to find SPEED2.EXE and check it, one to copy. */
-    static void fromZip(Context context, Uri zip, Language language, Progress progress) throws IOException {
+    private static void fromZip(Context context, Uri zip, String name, Charset names, Language language, Progress progress) throws IOException {
         ContentResolver resolver = context.getContentResolver();
         String prefix = null;
-        long total = 0;
-        List<String[]> sizes = new ArrayList<>();
-        try (ZipInputStream input = new ZipInputStream(resolver.openInputStream(zip))) {
+        List<ZipEntry> entries = new ArrayList<>();
+        List<String> images = new ArrayList<>(), paths = new ArrayList<>();
+        Map<String, byte[]> heads = new HashMap<>();
+        try (ZipInputStream input = new ZipInputStream(open(context, resolver, zip, name), names)) {
             for (ZipEntry entry; (entry = input.getNextEntry()) != null; ) {
                 if (entry.isDirectory()) continue;
-                String name = entry.getName().replace('\\', '/');
-                String lower = name.toLowerCase(Locale.ROOT);
+                String path = entry.getName().replace('\\', '/');
+                String lower = path.toLowerCase(Locale.ROOT);
                 if (prefix == null && (lower.equals(EXE) || lower.endsWith("/" + EXE))) {
-                    prefix = name.substring(0, name.length() - EXE.length());
-                    checkExe(context, input);
+                    prefix = path.substring(0, path.length() - EXE.length());
+                    checkExe(context, input, new Item(path, name + ": " + path, entry.getSize(), null));
+                } else if (CopyFormats.telling(path)) {
+                    heads.put(path, head(input, 8));
                 }
-                sizes.add(new String[] {name, String.valueOf(entry.getSize())});
+                // The sizes are read after the loop: a ZIP made while streaming says them after each file's data.
+                entries.add(entry);
+                paths.add(path);
             }
+        } catch (Refused refused) { throw refused; }
+        catch (IOException | RuntimeException error) { throw zipFailure(context, name, error); }
+        if (prefix == null) {
+            CopyFormats.Found found = CopyFormats.installer(paths, path -> heads.containsKey(path) ? heads.get(path) : new byte[0]);
+            if (found != null) throw new Refused(context.getString(R.string.zip_installer, name, installerText(context, found)));
+            for (ZipEntry entry : entries) if (CopyFormats.image(entry.getName(), entry.getSize())) images.add(entry.getName());
+            if (!images.isEmpty()) throw new Refused(context.getString(R.string.zip_holds_image, name, String.join(", ", images)));
+            throw new Refused(context.getString(R.string.setup_no_exe));
         }
-        if (prefix == null) throw new Refused(context.getString(R.string.setup_no_exe));
-        for (String[] entry : sizes)
-            if (entry[0].startsWith(prefix) && wanted(entry[0].substring(prefix.length()), language))
-                total += Math.max(0, Long.parseLong(entry[1]));
+        long total = 0;
+        for (ZipEntry entry : entries) {
+            String path = entry.getName().replace('\\', '/');
+            if (path.startsWith(prefix) && wanted(path.substring(prefix.length()), language)) total += Math.max(0, entry.getSize());
+        }
         File root = prepareRoot(context, total);
         long done = 0;
-        try (ZipInputStream input = new ZipInputStream(resolver.openInputStream(zip))) {
+        String current = name;
+        try (ZipInputStream input = new ZipInputStream(open(context, resolver, zip, name), names)) {
             for (ZipEntry entry; (entry = input.getNextEntry()) != null; ) {
-                String name = entry.getName().replace('\\', '/');
-                if (entry.isDirectory() || !name.startsWith(prefix)) continue;
-                String path = name.substring(prefix.length());
-                if (path.contains("..") || !wanted(path, language)) continue;
-                File target = new File(root, path);
-                if (!(target.isFile() && target.length() == entry.getSize())) write(input, target);
+                String path = entry.getName().replace('\\', '/');
+                if (entry.isDirectory() || !path.startsWith(prefix)) continue;
+                String inGame = path.substring(prefix.length());
+                // A path that climbs out of the game folder is never written (a crafted ZIP could reach other files).
+                if (inGame.contains("..") || !wanted(inGame, language)) continue;
+                current = name + ": " + path;
+                File target = new File(root, inGame);
+                if (!(target.isFile() && target.length() == entry.getSize())) write(context, input, target, current, entry.getSize());
                 done += Math.max(0, entry.getSize());
                 progress.update(done, total);
             }
-        }
+        } catch (Refused refused) { throw refused; }
+        catch (IOException | RuntimeException error) { throw zipFailure(context, current, error); }
         finish(context, root);
+    }
+
+    private static Refused zipFailure(Context context, String shown, Throwable error) {
+        if (error instanceof ZipException || error instanceof IllegalArgumentException)
+            return new Refused(context.getString(R.string.zip_bad, shown, String.valueOf(error.getMessage())), error);
+        return readFailure(context, shown, error);
+    }
+
+    /** Copies the game from a disc image (DiscImage): one with the game folder in it, as made from an installed game. */
+    private static void fromDisc(Context context, Uri file, String name, byte[] head, Language language, Progress progress) throws IOException {
+        ContentResolver resolver = context.getContentResolver();
+        ParcelFileDescriptor descriptor;
+        try { descriptor = resolver.openFileDescriptor(file, "r"); }
+        catch (IOException | RuntimeException error) { throw readFailure(context, name, error); }
+        if (descriptor == null) throw new Refused(context.getString(R.string.err_open, name));
+        long size = descriptor.getStatSize();
+        try (ParcelFileDescriptor owned = descriptor; FileInputStream stream = new FileInputStream(owned.getFileDescriptor());
+             FileChannel channel = stream.getChannel()) {
+            // A cloud provider may hand over a pipe: a disc image needs to jump around in the file.
+            if (size < 0) throw new Refused(context.getString(R.string.disc_not_seekable, name));
+            DiscImage disc = new DiscImage(channel);
+            android.util.Log.i("NFSU2", "Disc image " + name + ": " + disc.format + ", " + disc.files().size() + " files");
+            List<String> paths = new ArrayList<>();
+            Map<String, DiscImage.Entry> byPath = new HashMap<>();
+            for (DiscImage.Entry entry : disc.files()) { paths.add(entry.path); byPath.put(entry.path, entry); }
+            String game = CopyFormats.gameFolder(paths);
+            if (game == null) {
+                CopyFormats.Found found = CopyFormats.installer(paths, path -> disc.head(byPath.get(path), 8));
+                if (found != null) throw new Refused(context.getString(R.string.disc_installer, name, installerText(context, found)));
+                String console = CopyFormats.console(paths);
+                if (console != null) throw new Refused(context.getString(R.string.disc_console, name, console));
+                throw new Refused(context.getString(R.string.disc_no_game, name, CopyFormats.top(paths)));
+            }
+            List<Item> items = new ArrayList<>();
+            for (DiscImage.Entry entry : disc.files())
+                if (entry.path.startsWith(game))
+                    items.add(new Item(entry.path.substring(game.length()), name + ": " + entry.path, entry.size, entry));
+            copy(context, items, item -> disc.open((DiscImage.Entry) item.handle), language, progress);
+        } catch (DiscImage.Failure failure) {
+            throw discFailure(context, name, head, failure, size);
+        } catch (Refused refused) {
+            throw refused;
+        } catch (IOException | RuntimeException error) {
+            throw readFailure(context, name, error);
+        }
+    }
+
+    private static Refused discFailure(Context context, String name, byte[] head, DiscImage.Failure failure, long size) {
+        switch (failure.problem) {
+            case NOT_A_DISC:
+                return new Refused(context.getString(R.string.format_unknown, name, CopyFormats.hex(head, 8)), failure);
+            case CUT:
+                return new Refused(context.getString(R.string.disc_cut, name, failure.detail, gigabytes(size)), failure);
+            case UDF_VIRTUAL:
+                return new Refused(context.getString(R.string.disc_udf_virtual, name), failure);
+            default:
+                return new Refused(context.getString(R.string.disc_damaged, name, failure.detail), failure);
+        }
+    }
+
+    private static String installerText(Context context, CopyFormats.Found found) {
+        int kind;
+        switch (found.kind) {
+            case INSTALLSHIELD: kind = R.string.installer_installshield; break;
+            case INNO: kind = R.string.installer_inno; break;
+            case MS_CAB: kind = R.string.installer_cab; break;
+            case MSI: kind = R.string.installer_msi; break;
+            default: kind = R.string.installer_setup;
+        }
+        return context.getString(R.string.installer_found, context.getString(kind), String.join(", ", found.files));
     }
 
     // ---- Shared ----------------------------------------------------------------------------------------
 
-    private static void checkExe(Context context, InputStream input) throws IOException {
+    private static void checkExe(Context context, InputStream input, Item exe) throws IOException {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] buffer = new byte[1 << 16];
-            for (int read; (read = input.read(buffer)) > 0; ) digest.update(buffer, 0, read);
+            long size = 0;
+            try {
+                for (int read; (read = input.read(buffer)) > 0; ) { digest.update(buffer, 0, read); size += read; }
+            } catch (IOException | RuntimeException error) { throw readFailure(context, exe.shown, error); }
             StringBuilder hex = new StringBuilder();
             for (byte b : digest.digest()) hex.append(String.format(Locale.ROOT, "%02x", b));
-            if (!EXE_SHA256.equals(hex.toString())) throw new Refused(context.getString(R.string.setup_wrong_exe));
+            if (!EXE_SHA256.equals(hex.toString()))
+                throw new Refused(context.getString(R.string.setup_wrong_exe, String.valueOf(size), hex.substring(0, 12)));
         } catch (java.security.NoSuchAlgorithmException impossible) { throw new IOException(impossible); }
     }
 
     private static File prepareRoot(Context context, long total) throws IOException {
         File root = root(context);
-        if (!root.isDirectory() && !root.mkdirs()) throw new IOException("Cannot create " + root);
-        new File(root, DONE).delete();
+        if (!root.isDirectory() && !root.mkdirs()) throw new Refused(context.getString(R.string.err_create_folder, root.getPath(), folderReason(context, root)));
+        File done = new File(root, DONE);
+        if (done.exists() && !done.delete()) throw new Refused(context.getString(R.string.err_delete, done.getPath()));
         long free = root.getUsableSpace();
         if (free < total)
             throw new Refused(context.getString(R.string.setup_no_space, gigabytes(total), gigabytes(free)));
@@ -240,15 +470,31 @@ final class GameFiles {
 
     static String gigabytes(long bytes) { return String.format(Locale.getDefault(), "%.1f GB", bytes / 1e9); }
 
-    private static void write(InputStream input, File target) throws IOException {
+    private static void write(Context context, InputStream input, File target, String shown, long expected) throws IOException {
         File folder = target.getParentFile();
-        if (folder != null && !folder.isDirectory() && !folder.mkdirs()) throw new IOException("Cannot create " + folder);
+        if (folder != null && !folder.isDirectory() && !folder.mkdirs())
+            throw new Refused(context.getString(R.string.err_create_folder, folder.getPath(), folderReason(context, folder)));
         File part = new File(target.getPath() + ".part");
+        long copied = 0;
         try (OutputStream output = new FileOutputStream(part)) {
             byte[] buffer = new byte[1 << 16];
-            for (int read; (read = input.read(buffer)) > 0; ) output.write(buffer, 0, read);
+            while (true) {
+                int read;
+                try { read = input.read(buffer); }
+                catch (IOException | RuntimeException error) { throw readFailure(context, shown, error); }
+                if (read < 0) break;
+                try { output.write(buffer, 0, read); }
+                catch (IOException error) { throw writeFailure(context, target, error); }
+                copied += read;
+            }
+        } catch (Refused refused) {
+            throw refused;
+        } catch (IOException error) {
+            throw writeFailure(context, target, error);
         }
-        if (!part.renameTo(target)) throw new IOException("Cannot write " + target);
+        if (expected >= 0 && copied != expected)
+            throw new Refused(context.getString(R.string.err_short, shown, String.valueOf(copied), String.valueOf(expected)));
+        if (!part.renameTo(target)) throw new Refused(context.getString(R.string.err_rename, part.getPath(), target.getName()));
     }
 
     private static void finish(Context context, File root) throws IOException {
@@ -256,6 +502,53 @@ final class GameFiles {
         for (String folder : FOLDERS)
             if (!new File(root, folder).isDirectory()) missing.append(missing.length() == 0 ? "" : ", ").append(folder);
         if (missing.length() > 0) throw new Refused(context.getString(R.string.setup_missing_folders, missing));
-        try (OutputStream output = new FileOutputStream(new File(root, DONE))) { output.write('1'); }
+        File done = new File(root, DONE);
+        try (OutputStream output = new FileOutputStream(done)) { output.write('1'); }
+        catch (IOException error) { throw writeFailure(context, done, error); }
+    }
+
+    // ---- Errors in the player's words -------------------------------------------------------------------
+
+    private static Refused readFailure(Context context, String shown, Throwable error) {
+        if (error instanceof Refused) return (Refused) error;
+        if (error instanceof SecurityException)
+            return new Refused(context.getString(R.string.err_permission_read, shown, String.valueOf(error.getMessage())), error);
+        return new Refused(context.getString(R.string.err_read, shown, explain(context, error)), error);
+    }
+
+    private static Refused writeFailure(Context context, File target, Throwable error) {
+        if (errno(error) == OsConstants.ENOSPC || String.valueOf(error.getMessage()).contains("ENOSPC"))
+            return new Refused(context.getString(R.string.err_no_space_writing, target.getName(), gigabytes(target.getUsableSpace())), error);
+        return new Refused(context.getString(R.string.err_write, target.getPath(), explain(context, error)), error);
+    }
+
+    /** Why a folder could not be made: a file in its place, no space or no permission. */
+    private static String folderReason(Context context, File folder) {
+        if (folder.isFile()) return context.getString(R.string.cause_file_in_the_way);
+        File parent = folder.getParentFile();
+        if (parent != null && parent.isDirectory() && parent.getUsableSpace() == 0) return context.getString(R.string.cause_no_space);
+        return context.getString(R.string.cause_unknown_folder);
+    }
+
+    private static int errno(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause())
+            if (cause instanceof ErrnoException) return ((ErrnoException) cause).errno;
+        return 0;
+    }
+
+    /** The cause of an I/O error in the player's words, with Android's own text after it. */
+    static String explain(Context context, Throwable error) {
+        if (error instanceof Refused) return error.getMessage();
+        String text = String.valueOf(error.getMessage());
+        int errno = errno(error);
+        int cause = 0;
+        if (errno == OsConstants.ENOSPC || text.contains("ENOSPC")) cause = R.string.cause_no_space;
+        else if (errno == OsConstants.EACCES || errno == OsConstants.EPERM || text.contains("EACCES") || text.contains("EPERM")) cause = R.string.cause_permission;
+        else if (errno == OsConstants.EROFS || text.contains("EROFS")) cause = R.string.cause_read_only;
+        else if (errno == OsConstants.EIO || text.contains("EIO")) cause = R.string.cause_io;
+        else if (errno == OsConstants.ENOENT || text.contains("ENOENT") || error instanceof FileNotFoundException) cause = R.string.cause_gone;
+        else if (error instanceof EOFException) cause = R.string.cause_cut;
+        String detail = error.getClass().getSimpleName() + (error.getMessage() == null ? "" : ": " + error.getMessage());
+        return cause == 0 ? detail : context.getString(cause) + " (" + detail + ")";
     }
 }

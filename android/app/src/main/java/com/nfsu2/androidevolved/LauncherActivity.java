@@ -75,10 +75,10 @@ public final class LauncherActivity extends Activity {
                 .show();
         ReleaseUpdates.releaseNotes(this, version, notes -> {
             if (!dialog.isShowing()) return;
+            if (notes.text == null) { dialog.setMessage(getString(R.string.whats_new_failed, notes.error)); return; }
             // In the app, skip the download/install preamble of the release page.
-            int start = notes == null ? -1 : notes.indexOf("Novedades");
-            if (start > 0) notes = notes.substring(start);
-            dialog.setMessage(notes != null ? notes : getString(R.string.whats_new_unavailable));
+            int start = notes.text.indexOf("Novedades");
+            dialog.setMessage(start > 0 ? notes.text.substring(start) : notes.text);
         });
     }
 
@@ -89,8 +89,10 @@ public final class LauncherActivity extends Activity {
         String crash = Diagnostics.unreportedCrash(this);
         if (crash != null) {
             Diagnostics.acknowledgeCrashes(this);
+            String cause = Diagnostics.crashCause(this);
             new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle(R.string.crash_title).setMessage(getString(R.string.crash_message, crash))
+                    .setTitle(R.string.crash_title)
+                    .setMessage((cause == null ? "" : cause + "\n\n") + getString(R.string.crash_message, crash))
                     .setPositiveButton(R.string.report_on_github, (dialog, which) -> prepareReport(crash))
                     .setNegativeButton(R.string.not_now, null).show();
         }
@@ -152,7 +154,7 @@ public final class LauncherActivity extends Activity {
         playParams.topMargin = dp(8);
         left.addView(play, playParams);
 
-        // Preparing the player's copy: the game folder from a PC, or a ZIP of it (GameFiles).
+        // Preparing the player's copy: the game folder from a PC, or a ZIP or disc image of it (GameFiles).
         prepare = actionButton(getString(R.string.setup_pick_folder), true);
         // A sentence, not a one-word PLAY: smaller and without the spacing, so it fits on a narrow screen.
         prepare.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
@@ -204,7 +206,8 @@ public final class LauncherActivity extends Activity {
             addCheck(getString(R.string.check_widescreen),
                     new File(root, "scripts/NFSUnderground2.WidescreenFix.dat").isFile(), false);
             // The mods folder (GameMods): created with its instructions, its mods listed here.
-            GameMods.prepare();
+            String modsProblem = GameMods.prepare(this);
+            if (modsProblem != null) addCheck(modsProblem, false, false);
             List<String> mods = GameMods.names();
             if (!mods.isEmpty()) addCheck(GameOptions.get(this, GameOptions.MODS).equals("on")
                     ? getString(R.string.check_mods, String.join(", ", mods)) : getString(R.string.check_mods_off, mods.size()), true, true);
@@ -267,16 +270,22 @@ public final class LauncherActivity extends Activity {
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(R.string.setup_language)
                 .setItems(names, (dialog, which) -> {
                     preparingLanguage = GameFiles.LANGUAGES[which];
+                    // Any file: file managers give .iso, .bin or .mdf files many different types, and GameFiles tells
+                    // a wrong pick (a RAR, the installer...) by its content, with a message that says what it is.
                     Intent pick = request == REQUEST_GAME_FOLDER ? new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                            : new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                              .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"application/zip", "application/x-zip-compressed"});
-                    try { startActivityForResult(pick, request); }
-                    catch (android.content.ActivityNotFoundException error) { message(getString(R.string.setup_title), error.getMessage()); }
+                            : new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                    startPicker(pick, request, getString(R.string.setup_title));
                 }).setNegativeButton(R.string.cancel, null).show();
     }
 
+    /** Opens one of Android's pickers, or says why there is none. */
+    private void startPicker(Intent pick, int request, String title) {
+        try { startActivityForResult(pick, request); }
+        catch (android.content.ActivityNotFoundException error) { message(title, getString(R.string.no_picker, String.valueOf(error.getMessage()))); }
+    }
+
     /** Copies the picked copy in the background, saying how far it got. */
-    private void prepareGame(Uri source, boolean zip) {
+    private void prepareGame(Uri source, boolean file) {
         preparing = true;
         GameFiles.Language language = preparingLanguage;
         status.setText(R.string.setup_checking);
@@ -290,7 +299,7 @@ public final class LauncherActivity extends Activity {
                 main.post(() -> status.setText(getString(R.string.setup_copying, percent, GameFiles.gigabytes(total))));
             };
             try {
-                if (zip) GameFiles.fromZip(this, source, language, progress);
+                if (file) GameFiles.fromFile(this, source, language, progress);
                 else GameFiles.fromFolder(this, source, language, progress);
                 GameOptions.prefs(this).edit().putString(GameOptions.LANGUAGE, language.guest).apply();
                 main.post(() -> {
@@ -298,12 +307,13 @@ public final class LauncherActivity extends Activity {
                     refresh();
                     message(getString(R.string.setup_title), getString(R.string.setup_done));
                 });
-            } catch (Exception error) {
+            } catch (Throwable error) {  // also an Error: the copy must never stop without a word
+                android.util.Log.e("NFSU2", "Preparing the game failed", error);
                 main.post(() -> {
                     preparing = false;
                     refresh();
                     message(getString(R.string.setup_title), error instanceof GameFiles.Refused ? error.getMessage()
-                            : getString(R.string.setup_failed, String.valueOf(error.getMessage())));
+                            : getString(R.string.setup_failed, GameFiles.explain(this, error)));
                 });
             }
         });
@@ -360,7 +370,9 @@ public final class LauncherActivity extends Activity {
         title.setTextColor(0xFFFFFFFF);
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         android.widget.TextView advice = new android.widget.TextView(this);
-        advice.setText((renderer.isEmpty() ? "" : "GPU: " + renderer + "\n") + GpuAdvice.advice(this, GpuAdvice.family(renderer)));
+        List<String> broken = GpuDrivers.broken(this);
+        advice.setText((renderer.isEmpty() ? "" : "GPU: " + renderer + "\n") + GpuAdvice.advice(this, GpuAdvice.family(renderer))
+                + (broken.isEmpty() ? "" : "\n\n" + getString(R.string.driver_broken, String.join("\n", broken))));
         advice.setTextSize(14);
         advice.setTextColor(0xCCFFFFFF);
         advice.setPadding(0, Math.round(8 * density), 0, 0);
@@ -386,9 +398,9 @@ public final class LauncherActivity extends Activity {
                     if (which > 0 && GpuAdvice.mismatched(GpuAdvice.family(renderer), drivers.get(which - 1).name))
                         message(getString(R.string.vulkan_driver), getString(R.string.driver_mismatch, renderer));
                 })
-                .setPositiveButton(R.string.import_zip, (dialog, which) -> startActivityForResult(
+                .setPositiveButton(R.string.import_zip, (dialog, which) -> startPicker(
                         new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),
-                        REQUEST_DRIVER_ZIP))
+                        REQUEST_DRIVER_ZIP, getString(R.string.vulkan_driver)))
                 .setNeutralButton(R.string.remove_selected, (dialog, which) -> {
                     GpuDrivers.Driver driver = GpuDrivers.selected(this);
                     if (driver == null) return;
@@ -432,6 +444,7 @@ public final class LauncherActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        // A picker closed without a choice falls through every branch: the player cancelled it, nothing to say.
         if ((requestCode == REQUEST_GAME_FOLDER || requestCode == REQUEST_GAME_ZIP) && resultCode == RESULT_OK
                 && data != null && data.getData() != null) {
             prepareGame(data.getData(), requestCode == REQUEST_GAME_ZIP);
@@ -449,6 +462,7 @@ public final class LauncherActivity extends Activity {
                         status.setText(getString(R.string.driver_imported, driver.name));
                     });
                 } catch (Exception error) {
+                    android.util.Log.e("NFSU2", "Driver import failed", error);
                     main.post(() -> { refresh(); message(getString(R.string.vulkan_driver), getString(R.string.driver_import_failed, GpuDrivers.errorText(this, error))); });
                 }
             });
@@ -501,14 +515,18 @@ public final class LauncherActivity extends Activity {
                                 try {
                                     ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(
                                             android.content.ClipData.newPlainText("log", issue.log));
-                                } catch (RuntimeException ignored) { }  // only a convenience
+                                } catch (RuntimeException error) {
+                                    // The issue still opens; the player is told the long log is not on the clipboard.
+                                    android.widget.Toast.makeText(this, getString(R.string.clipboard_failed, String.valueOf(error.getMessage())),
+                                            android.widget.Toast.LENGTH_LONG).show();
+                                }
                                 openUrl(issue.uri);
                             })
                             .setNeutralButton(R.string.save_zip, (dialog, which) -> saveReportZip())
                             .setNegativeButton(R.string.cancel, null).show();
                 });
             } catch (Exception error) {
-                main.post(() -> { refresh(); message(getString(R.string.option_report), getString(R.string.report_failed, error.getMessage())); });
+                main.post(() -> { refresh(); message(getString(R.string.option_report), getString(R.string.report_failed, GameFiles.explain(this, error))); });
             }
         });
     }
@@ -519,7 +537,7 @@ public final class LauncherActivity extends Activity {
                 String location = Diagnostics.saveToDownloads(this, Diagnostics.createReport(this));
                 main.post(() -> message(getString(R.string.save_zip), getString(R.string.saved_in, location)));
             } catch (Exception error) {
-                main.post(() -> message(getString(R.string.option_report), getString(R.string.report_failed, error.getMessage())));
+                main.post(() -> message(getString(R.string.option_report), getString(R.string.report_failed, GameFiles.explain(this, error))));
             }
         });
     }
@@ -532,6 +550,8 @@ public final class LauncherActivity extends Activity {
     // ---- Launch ----------------------------------------------------------------------------------------
 
     private void play() {
+        if (refuseBrokenGame()) return;
+        if (warnBrokenDriver()) return;
         if (refuseOldProcessor()) return;
         if (suggest64BitApk()) return;
         if (warnUnsupportedMods()) return;
@@ -564,6 +584,34 @@ public final class LauncherActivity extends Activity {
                 .setMessage(getString(R.string.mods_unsupported_message, String.join("\n", code)))
                 .setPositiveButton(R.string.play_as_is, (dialog, which) -> play())
                 .show();
+        return true;
+    }
+
+    /** The prepared game must be whole before the game opens: otherwise it would stop on a black screen. */
+    private boolean refuseBrokenGame() {
+        String problem = GameFiles.problem(this, GameOptions.language(this));
+        if (problem == null) return false;
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(R.string.verify_title)
+                .setMessage(getString(R.string.verify_message, problem))
+                .setPositiveButton(R.string.prepare_again, (dialog, which) -> {
+                    try { GameFiles.unprepare(this); }
+                    catch (java.io.IOException error) { message(getString(R.string.verify_title), error.getMessage()); }
+                    refresh();
+                })
+                .setNegativeButton(R.string.cancel, null).show();
+        return true;
+    }
+
+    /** The chosen driver can no longer be read: the game would quietly use the system one. */
+    private boolean warnBrokenDriver() {
+        if (!android.os.Process.is64Bit() || GpuDrivers.selectedId(this).isEmpty() || GpuDrivers.selected(this) != null) return false;
+        List<String> broken = GpuDrivers.broken(this);
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(R.string.vulkan_driver)
+                .setMessage(getString(R.string.driver_selected_broken, broken.isEmpty() ? "—" : String.join("\n", broken)))
+                .setPositiveButton(R.string.use_system_driver, (dialog, which) -> { GpuDrivers.select(this, ""); refreshOptions(); play(); })
+                .setNegativeButton(R.string.cancel, null).show();
         return true;
     }
 
@@ -611,7 +659,9 @@ public final class LauncherActivity extends Activity {
                 String features = line + " ";
                 return features.contains(" atomics ") && features.contains(" lrcpc ") && features.contains(" asimddp ");
             }
-        } catch (java.io.IOException ignored) { }
+        } catch (java.io.IOException ignored) {
+            // Unreadable /proc/cpuinfo: the processor cannot be told, so the game is let try (said above).
+        }
         return true;
     }
 

@@ -137,6 +137,7 @@ public final class GameActivity extends NativeActivity {
             // Playing on with the pad after a touch revealed the controls hides them again.
             if(nativeGamepadUsed())touchControls.gamepadUsed();
             if("server.dll".equals(nativeTakeNotice()))showNotice(getString(R.string.lan_title),getString(R.string.lan_server_dll));
+            if(++messageTicks%4==0)showGameMessages(null);
             touchControls.postDelayed(this,250);
         }
     };
@@ -288,6 +289,7 @@ public final class GameActivity extends NativeActivity {
     }
     public void setStatus(String message) {
         runOnUiThread(() -> {
+            if (handleEnd(message)) return;
             if (statusHideTask != null) status.removeCallbacks(statusHideTask);
             if (message.contains("Ejecutando entrada CRT")) {
                 status.setText(getString(R.string.app_label) + "\n" + message);
@@ -301,6 +303,111 @@ public final class GameActivity extends NativeActivity {
             }
         });
     }
+    // ---- How a session ends: never a black screen or a closed game without a word ----------------------
+    private boolean endShown;
+    private int messageTicks;
+    private long gameLogOffset;
+    private android.app.AlertDialog gameMessages;
+    private final java.util.Set<String> shownMessages = new java.util.HashSet<>();
+    // game.log lines carry "MM-dd HH:mm:ss.SSS": older ones are the previous session's, before the native side renames it.
+    private final String sessionStart = new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.ROOT)
+            .format(new java.util.Date(System.currentTimeMillis() - 2000));
+
+    /**
+     * The native side's status (main.cpp): "Game data: …\nVulkan 1.1: presenting\n<guest status>" while it runs,
+     * or the bare text of the error it stopped on. The game quitting by itself (ExitProcess, or its entry returning)
+     * goes back to the launcher; anything else that stops it is said in a dialog. True when the session ended.
+     */
+    private boolean handleEnd(String message) {
+        if (!message.startsWith("Game data: ")) { showFailure(startProblem(message), message); return true; }
+        int first = message.indexOf('\n'), second = first < 0 ? -1 : message.indexOf('\n', first + 1);
+        String guest = second < 0 ? "" : message.substring(second + 1);
+        if (guest.startsWith("Entrada guest terminada")) { quitToLauncher(); return true; }
+        if (!guest.startsWith("Arranque guest detenido: ")) return false;
+        String why = guest.substring("Arranque guest detenido: ".length());
+        if (why.contains("ExitProcess(")) quitToLauncher();
+        else showFailure(getString(R.string.game_stopped), why);
+        return true;
+    }
+
+    /** The error main.cpp stopped on before the game ran, in the player's words. */
+    private String startProblem(String error) {
+        if (error.contains("SPEED2.EXE does not match")) return getString(R.string.game_bad_exe);
+        if (error.contains("SPEED2.EXE")) return getString(R.string.game_missing_exe);
+        int folder = error.indexOf("game directory: ");
+        if (folder >= 0) {
+            String path = error.substring(folder + "game directory: ".length());
+            return getString(R.string.game_missing_folder, path.substring(path.lastIndexOf('/') + 1));
+        }
+        if (error.startsWith("No se pudo cargar el driver Vulkan")) return getString(R.string.game_driver_load);
+        if (error.contains("Vulkan") || error.startsWith("vk") || error.startsWith("Surface")) return getString(R.string.game_vulkan_failed);
+        return getString(R.string.game_start_failed);
+    }
+
+    private void showFailure(String text, String detail) {
+        android.util.Log.e("NFSU2", "Session ended: " + detail);
+        if (endShown) return;
+        endShown = true;
+        if (statusWindow != null) statusWindow.dismiss();
+        String cause = Diagnostics.crashCause(this);
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(R.string.game_failed_title)
+                .setMessage(text + (cause == null ? "" : "\n\n" + cause) + "\n\n" + getString(R.string.game_detail, detail))
+                .setCancelable(false)
+                .setPositiveButton(R.string.back_to_launcher, (dialog, which) -> finish())
+                .show();
+    }
+
+    /** The game quit by itself: back to the launcher, after any message it showed on its way out. */
+    private void quitToLauncher() {
+        if (endShown) return;
+        endShown = true;
+        if (gameMessages != null && gameMessages.isShowing()) { gameMessages.setOnDismissListener(dialog -> finish()); return; }
+        if (!showGameMessages(this::finish)) finish();
+    }
+
+    /** Shows the boxes the game opened (MessageBoxA, which Windows would show) that were not shown yet; false if none. */
+    private boolean showGameMessages(Runnable then) {
+        if (gameMessages != null && gameMessages.isShowing()) return true;
+        java.util.List<String> found = newGameMessages();
+        if (found.isEmpty()) return false;
+        gameMessages = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(R.string.game_message_title).setMessage(String.join("\n\n", found))
+                .setPositiveButton(R.string.ok, null)
+                .setOnDismissListener(dialog -> { if (then != null) then.run(); })
+                .show();
+        return true;
+    }
+
+    /** New "Guest MessageBoxA" lines of this session in files/game.log (guest_kernel.inc logs each box there). */
+    private java.util.List<String> newGameMessages() {
+        java.util.List<String> found = new java.util.ArrayList<>();
+        java.io.File log = new java.io.File(getFilesDir(), "game.log");
+        long length = log.length();
+        if (length < gameLogOffset) gameLogOffset = 0;  // a new log (the native side rotates it at 8 MB)
+        try (java.io.RandomAccessFile input = new java.io.RandomAccessFile(log, "r")) {
+            while (gameLogOffset < length) {
+                byte[] data = new byte[(int) Math.min(length - gameLogOffset, 1 << 20)];
+                input.seek(gameLogOffset);
+                input.readFully(data);
+                int end = data.length;
+                while (end > 0 && data[end - 1] != '\n') end--;
+                if (end == 0) { if (data.length < (1 << 20)) break; end = data.length; }  // a line still being written
+                gameLogOffset += end;
+                for (String line : new String(data, 0, end, java.nio.charset.StandardCharsets.UTF_8).split("\n")) {
+                    int at = line.indexOf("Guest MessageBoxA from ");
+                    if (at < 0 || line.length() < 18 || line.substring(0, 18).compareTo(sessionStart) < 0) continue;
+                    String text = line.substring(line.indexOf(": ", at) + 2).trim();
+                    if (shownMessages.add(text)) found.add(text);
+                }
+            }
+        } catch (java.io.IOException error) {
+            // No log yet, or unreadable: the boxes still go in the report (Diagnostics reads the same file).
+            if (log.exists()) android.util.Log.w("NFSU2", "Cannot read game.log for the game's messages", error);
+        }
+        return found;
+    }
+
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if(!focused) {
