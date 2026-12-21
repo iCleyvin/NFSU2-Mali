@@ -43,6 +43,7 @@ public final class LauncherActivity extends Activity {
     private LinearLayout checksList, optionsList;
     private TextView status;
     private Button play, prepare, prepareZip;
+    private TextView whereOnPc;
     private boolean playAfterProbe, checkingUpdates, resumed, preparing;
     /** The language chosen for the copy being prepared. */
     private GameFiles.Language preparingLanguage = GameFiles.LANGUAGES[0];
@@ -168,6 +169,15 @@ public final class LauncherActivity extends Activity {
         LinearLayout.LayoutParams zipParams = new LinearLayout.LayoutParams(-1, dp(46));
         zipParams.topMargin = dp(10);
         left.addView(prepareZip, zipParams);
+        // The short guide for a game installed on a PC (the README has the long one).
+        whereOnPc = label(getString(R.string.pc_guide_button), 15, ACCENT, true);
+        whereOnPc.setPaintFlags(whereOnPc.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
+        whereOnPc.setGravity(Gravity.CENTER);
+        whereOnPc.setPadding(0, dp(10), 0, dp(10));
+        whereOnPc.setOnClickListener(view -> new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(R.string.pc_guide_title).setMessage(R.string.pc_guide_message)
+                .setPositiveButton(R.string.ok, null).show());
+        left.addView(whereOnPc, new LinearLayout.LayoutParams(-1, -2));
 
         Button channel = actionButton(getString(R.string.developer_channel), false);
         channel.setOnClickListener(view -> openChannel());
@@ -201,8 +211,15 @@ public final class LauncherActivity extends Activity {
         } else if (!ready) {
             status.setText(R.string.setup_intro);
         } else {
-            status.setText(getString(R.string.setup_ready, GameFiles.language(GameOptions.language(this)).label));
-            addCheck(getString(R.string.check_game), true, true);
+            // The same light check as before PLAY, each time the card shows: never "checked" when a file is gone.
+            String problem = GameFiles.problem(this, GameOptions.language(this));
+            if (problem != null) {
+                status.setText(R.string.verify_title);
+                addCheck(problem, false, true);
+            } else {
+                status.setText(getString(R.string.setup_ready, GameFiles.language(GameOptions.language(this)).label));
+                addCheck(getString(R.string.check_game), true, true);
+            }
             addCheck(getString(R.string.check_widescreen),
                     new File(root, "scripts/NFSUnderground2.WidescreenFix.dat").isFile(), false);
             // The mods folder (GameMods): created with its instructions, its mods listed here.
@@ -218,6 +235,7 @@ public final class LauncherActivity extends Activity {
         play.setAlpha(playable ? 1f : .45f);
         prepare.setVisibility(ready ? View.GONE : View.VISIBLE);
         prepareZip.setVisibility(ready ? View.GONE : View.VISIBLE);
+        whereOnPc.setVisibility(ready ? View.GONE : View.VISIBLE);
         prepare.setEnabled(!preparing);
         prepareZip.setEnabled(!preparing);
         refreshOptions();

@@ -179,7 +179,7 @@
     <string name="tilt_title">Conducción por inclinación</string>
     <string name="tilt_apply">Aplicar y calibrar</string>
     <string name="lan_title">Carrera LAN</string>
-    <string name="lan_server_dll">Tu server.dll no es la versión con la que se preparó esta app, así que este teléfono no puede crear una carrera LAN. Sí puedes unirte a una que cree otro jugador. Para crearla, copia en la carpeta nfsu2 el server.dll de la misma instalación de PC de donde sacaste el ejecutable del juego.</string>
+    <string name="lan_server_dll">Tu server.dll no es la versión con la que se preparó esta app, así que este teléfono no puede crear una carrera LAN. Sí puedes unirte a una que cree otro jugador. Para crearla, vuelve a preparar el juego desde la misma instalación de PC de donde sacaste SPEED2.EXE, con su server.dll.</string>
     <string name="text_hint">Nombre, correo o contraseña</string>
     <string name="text_replace">Reemplazar el nombre actual</string>
     <string name="text_title">Escribir en el juego</string>
@@ -291,4 +291,7 @@
     <string name="net_too_big">la respuesta de GitHub era demasiado grande</string>
     <string name="clipboard_failed">No se pudo copiar el registro largo al portapapeles (%1$s). Si te lo piden, usa Guardar ZIP.</string>
     <string name="disc_console">La imagen de disco %1$s es la versión de %2$s del juego. Esta app ejecuta la versión de PC: necesita la carpeta de NFSU2 instalado en un PC (con SPEED2.EXE 1.2), o un .zip o .iso de ella.</string>
+    <string name="pc_guide_button">¿Dónde está en mi PC?</string>
+    <string name="pc_guide_title">El juego instalado en tu PC</string>
+    <string name="pc_guide_message">Dónde está: normalmente en C:\\Program Files (x86)\\EA GAMES\\Need for Speed Underground 2. Lo más seguro: clic derecho en el acceso directo del juego › Abrir la ubicación del archivo. Es la carpeta que tiene SPEED2.EXE.\n\nQué copiar: la carpeta entera (unos 1,9 GB). La app se queda solo con lo que usa el juego: SPEED2.EXE, sus carpetas (CARS, TRACKS, MOVIES…) y server.dll para las carreras LAN. Tus partidas del PC no vienen con ella.\n\nTu versión sirve si: clic derecho en SPEED2.EXE › Propiedades › Tamaño: 4,57 MB (4.800.512 bytes). Si no, instala en el PC el parche oficial 1.2 de EA. Un SPEED2.EXE modificado (no-CD) no sirve.\n\nPor cable: desbloquea el teléfono, conéctalo al PC y toca el aviso del USB › Transferir archivos. En el PC, copia la carpeta a la carpeta Download del teléfono. Luego toca Elegir la carpeta del juego y elígela.\n\nHacen falta unos 4 GB libres: tu copia y el juego preparado. Después puedes borrar la copia.</string>
 </resources>

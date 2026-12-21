@@ -179,7 +179,7 @@
     <string name="tilt_title">Tilt steering</string>
     <string name="tilt_apply">Apply and calibrate</string>
     <string name="lan_title">LAN race</string>
-    <string name="lan_server_dll">Your server.dll is not the version this app was prepared with, so this phone cannot host a LAN race. You can still join one hosted by another player. To host one, copy into the nfsu2 folder the server.dll from the same PC install you took the game\'s executable from.</string>
+    <string name="lan_server_dll">Your server.dll is not the version this app was prepared with, so this phone cannot host a LAN race. You can still join one hosted by another player. To host one, prepare the game again from the same PC install you took SPEED2.EXE from, with its server.dll.</string>
     <string name="text_hint">Name, email or password</string>
     <string name="text_replace">Replace the current name</string>
     <string name="text_title">Type in the game</string>
@@ -291,4 +291,7 @@
     <string name="net_too_big">GitHub\'s answer was too big</string>
     <string name="clipboard_failed">Could not copy the long log to the clipboard (%1$s). If you are asked for it, use Save ZIP.</string>
     <string name="disc_console">The disc image %1$s is the %2$s version of the game. This app runs the PC version: it needs the folder of NFSU2 installed on a PC (with SPEED2.EXE 1.2), or a .zip or .iso of it.</string>
+    <string name="pc_guide_button">Where is it on my PC?</string>
+    <string name="pc_guide_title">The game installed on your PC</string>
+    <string name="pc_guide_message">Where: usually C:\\Program Files (x86)\\EA GAMES\\Need for Speed Underground 2. The safe way: right-click the game\'s shortcut › Open file location. It is the folder with SPEED2.EXE.\n\nWhat to copy: the whole folder (about 1.9 GB). The app keeps only what the game uses: SPEED2.EXE, its folders (CARS, TRACKS, MOVIES…) and server.dll for LAN races. Your PC saves do not come with it.\n\nYour version works if: right-click SPEED2.EXE › Properties › Size: 4.57 MB (4,800,512 bytes). If not, install EA\'s official 1.2 patch on the PC. A modified SPEED2.EXE (no-CD) does not work.\n\nBy cable: unlock the phone, plug it into the PC, tap the USB notification › File transfer. On the PC, copy the folder to the phone\'s Download folder. Then tap Choose the game folder and pick it.\n\nYou need about 4 GB free: your copy and the prepared game. You can delete the copy afterwards.</string>
 </resources>
