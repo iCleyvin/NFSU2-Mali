@@ -16,9 +16,9 @@ import javax.net.ssl.HttpsURLConnection;
 
 /** Optional official GitHub updates. No APK is installed or downloaded in the background. */
 final class ReleaseUpdates {
-    private static final String REPO = "https://github.com/codepdbh/nfsu2-recompiled/";
+    private static final String REPO = "https://github.com/iCleyvin/NFSU2-Mali/";
     static final String LATEST_PAGE = REPO + "releases/latest";
-    private static final String API = "https://api.github.com/repos/codepdbh/nfsu2-recompiled/releases/latest";
+    private static final String API = "https://api.github.com/repos/iCleyvin/NFSU2-Mali/releases/latest";
     static final class Result {
         final String tag, url, error;
         Result(String tag, String url, String error) { this.tag = tag; this.url = url; this.error = error; }
@@ -34,7 +34,7 @@ final class ReleaseUpdates {
         Thread worker = new Thread(() -> {
             Result result;
             try { result = fetch(app, force); }
-            catch (Exception error) { result = new Result(null, null, "No se pudo consultar GitHub. Comprueba tu conexión e inténtalo después."); }
+            catch (Exception error) { result = new Result(null, null, app.getString(R.string.updates_check_failed)); }
             Result value = result;
             main.post(() -> callback.accept(value));
         }, "GitHubReleaseCheck");
@@ -73,10 +73,10 @@ final class ReleaseUpdates {
             String notes = null;
             try {
                 HttpsURLConnection connection = (HttpsURLConnection) new URL(
-                        "https://api.github.com/repos/codepdbh/nfsu2-recompiled/releases/tags/v" + Uri.encode(version)).openConnection();
+                        "https://api.github.com/repos/iCleyvin/NFSU2-Mali/releases/tags/v" + Uri.encode(version)).openConnection();
                 connection.setConnectTimeout(6000); connection.setReadTimeout(6000);
                 connection.setRequestProperty("Accept", "application/vnd.github+json");
-                connection.setRequestProperty("User-Agent", "NFSU2-Android-Evolved/" + version);
+                connection.setRequestProperty("User-Agent", "NFSU2-Mali/" + version);
                 try {
                     if (connection.getResponseCode() == 200) {
                         ByteArrayOutputStream body = new ByteArrayOutputStream();
@@ -117,7 +117,7 @@ final class ReleaseUpdates {
         HttpsURLConnection connection = (HttpsURLConnection) new URL(API).openConnection();
         connection.setConnectTimeout(6000); connection.setReadTimeout(6000);
         connection.setRequestProperty("Accept", "application/vnd.github+json");
-        connection.setRequestProperty("User-Agent", "NFSU2-Android-Evolved/" + installed(context));
+        connection.setRequestProperty("User-Agent", "NFSU2-Mali/" + installed(context));
         connection.setRequestProperty("X-GitHub-Api-Version", "2026-03-10");
         try {
             int code = connection.getResponseCode();

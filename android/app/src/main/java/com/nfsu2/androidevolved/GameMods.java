@@ -20,7 +20,11 @@ import java.util.Set;
 final class GameMods {
     private GameMods() {}
 
-    static File gameRoot() { return new File(Environment.getExternalStorageDirectory(), "nfsu2"); }
+    private static File root = new File(Environment.getExternalStorageDirectory(), "nfsu2");
+
+    /** The prepared game (GameFiles.root): set when the launcher opens. */
+    static void use(File gameRoot) { root = gameRoot; }
+    static File gameRoot() { return root; }
     static File folder() { return new File(gameRoot(), "mods"); }
 
     private static String folded(String name) { return name.toLowerCase(Locale.ROOT); }
@@ -94,7 +98,7 @@ final class GameMods {
     }
 
     private static final String README =
-            "Carpeta de mods de NFS Underground 2 Android Evolved\n\n"
+            "Carpeta de mods de NFSU2 Mali\n\n"
             + "Pon cada mod en su propia carpeta dentro de esta, con la misma estructura que la carpeta del juego:\n"
             + "  mods/MiMod/CARS/...\n  mods/MiMod/GLOBAL/...\n"
             + "El juego lee los archivos del mod en lugar de los originales. La carpeta del juego no se modifica:\n"

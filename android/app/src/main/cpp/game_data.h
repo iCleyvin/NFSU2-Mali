@@ -6,11 +6,13 @@
 #include <stdexcept>
 #include <android/log.h>
 
-constexpr const char* kGameRoot = "/storage/emulated/0/nfsu2";
+// The folder the app prepared from the player's copy (GameFiles.java): set by GameActivity before the
+// game starts. The default is the original port's shared folder.
+inline std::string gameRoot = "/storage/emulated/0/nfsu2";
 inline void checkGameData() {
-    const std::string root(kGameRoot);
+    const std::string root(gameRoot);
     FILE* exe = std::fopen((root + "/SPEED2.EXE").c_str(), "rb");
-    if (!exe) throw std::runtime_error("Cannot read Internal storage/nfsu2/SPEED2.EXE; check files and storage permission");
+    if (!exe) throw std::runtime_error("Cannot read " + root + "/SPEED2.EXE; prepare the game again from the launcher");
     unsigned char magic[2]{};
     const size_t read = std::fread(magic, 1, 2, exe);
     std::fclose(exe);
@@ -29,5 +31,5 @@ inline void checkGameData() {
         if (!files) throw std::runtime_error("Empty game directory: " + path);
         __android_log_print(ANDROID_LOG_INFO, "NFSU2", "Data directory %s: %u entries", name, files);
     }
-    __android_log_print(ANDROID_LOG_INFO, "NFSU2", "Game data readable at %s; executable header/size OK (guest not running)", kGameRoot);
+    __android_log_print(ANDROID_LOG_INFO, "NFSU2", "Game data readable at %s; executable header/size OK (guest not running)", gameRoot.c_str());
 }

@@ -55,60 +55,75 @@ final class GpuDrivers {
     }
     static Driver importZip(Context context, Uri uri) throws Exception {
         File stage = new File(root(context), ".import-" + UUID.randomUUID());
-        if (!stage.mkdirs()) throw new IOException("No se pudo crear la carpeta del driver.");
+        if (!stage.mkdirs()) throw new IOException(context.getString(R.string.driver_folder_failed));
         try {
             InputStream input = context.getContentResolver().openInputStream(uri);
-            if (input == null) throw new IOException("No se pudo abrir el ZIP.");
+            if (input == null) throw new IOException(context.getString(R.string.driver_zip_open_failed));
             DriverArchive.extract(input, stage);
-            File packageRoot = findMeta(stage);
-            if (packageRoot == null) throw new IOException("Falta meta.json en el ZIP del driver.");
+            File packageRoot = findMeta(context, stage);
+            if (packageRoot == null) throw new IOException(context.getString(R.string.driver_no_meta));
             JSONObject meta = new JSONObject(new String(Files.readAllBytes(new File(packageRoot, "meta.json").toPath()), StandardCharsets.UTF_8));
             String library = meta.getString("libraryName");
-            if (!library.matches("[A-Za-z0-9_.+-]+\\.so")) throw new IOException("libraryName no es válido.");
+            if (!library.matches("[A-Za-z0-9_.+-]+\\.so")) throw new IOException(context.getString(R.string.driver_bad_library_name));
             if (meta.optInt("minApi", 26) > Build.VERSION.SDK_INT)
-                throw new IOException("Este driver necesita una versión más reciente de Android.");
+                throw new IOException(context.getString(R.string.driver_newer_android));
             DriverArchive.validateLibrary(new File(packageRoot, library));
             String name = meta.optString("name", library);
-            if (name.trim().isEmpty() || name.length() > 120) throw new IOException("Nombre de driver no válido.");
+            if (name.trim().isEmpty() || name.length() > 120) throw new IOException(context.getString(R.string.driver_bad_name));
             // Keep dependencies alongside the main library, including ZIPs with a wrapper directory.
             String relative = "payload";
             File installed = new File(root(context), UUID.randomUUID().toString());
-            if (!installed.mkdirs()) throw new IOException("No se pudo instalar el driver.");
+            if (!installed.mkdirs()) throw new IOException(context.getString(R.string.driver_install_failed));
             try {
-                if (!packageRoot.renameTo(new File(installed, relative))) throw new IOException("No se pudo instalar el paquete.");
+                if (!packageRoot.renameTo(new File(installed, relative))) throw new IOException(context.getString(R.string.driver_package_install_failed));
                 JSONObject record = new JSONObject().put("name", name).put("libraryName", library).put("folder", relative);
                 Files.write(new File(installed, "driver.json").toPath(), record.toString().getBytes(StandardCharsets.UTF_8));
-                readOnly(new File(installed, relative));
+                readOnly(context, new File(installed, relative));
             } catch (Exception error) { DriverArchive.delete(installed); throw error; }
             return new Driver(installed.getName(), name, new File(installed, relative), library);
         } finally {
             if (stage.exists()) DriverArchive.delete(stage);
         }
     }
-    private static File findMeta(File root) throws IOException {
+    private static File findMeta(Context context, File root) throws IOException {
         if (new File(root, "meta.json").isFile()) return root;
         File found = null;
         File[] children = root.listFiles(File::isDirectory);
         if (children != null) for (File child : children) {
-            File candidate = findMeta(child);
+            File candidate = findMeta(context, child);
             if (candidate != null) {
-                if (found != null) throw new IOException("Hay varios meta.json; el paquete es ambiguo.");
+                if (found != null) throw new IOException(context.getString(R.string.driver_ambiguous));
                 found = candidate;
             }
         }
         return found;
     }
-    private static void readOnly(File file) throws IOException {
+    private static void readOnly(Context context, File file) throws IOException {
         File[] children = file.listFiles();
-        if (children != null) for (File child : children) readOnly(child);
-        else if (!file.setReadOnly()) throw new IOException("No se pudo proteger la biblioteca del driver.");
+        if (children != null) for (File child : children) readOnly(context, child);
+        else if (!file.setReadOnly()) throw new IOException(context.getString(R.string.driver_protect_failed));
     }
     static void remove(Context context, Driver driver) throws IOException {
         File target = new File(root(context), driver.id);
         if (!target.getCanonicalFile().getParentFile().equals(root(context).getCanonicalFile()))
-            throw new IOException("Ruta de driver no válida.");
+            throw new IOException(context.getString(R.string.driver_bad_path));
         DriverArchive.delete(target);
         if (selectedId(context).equals(driver.id)) select(context, "");
+    }
+    /** An import or removal error for the player: DriverArchive's refusals in the app's language. */
+    static String errorText(Context context, Exception error) {
+        if (!(error instanceof DriverArchive.Failure)) return String.valueOf(error.getMessage());
+        DriverArchive.Failure failure = (DriverArchive.Failure) error;
+        switch (failure.reason) {
+            case TOO_MANY_FILES: return context.getString(R.string.driver_zip_too_many);
+            case BAD_PATHS: return context.getString(R.string.driver_zip_bad_paths);
+            case NO_FOLDER: return context.getString(R.string.driver_folder_create_failed);
+            case TOO_BIG: return context.getString(R.string.driver_too_big);
+            case NOT_ARM64: return context.getString(R.string.driver_not_arm64);
+            case LINK: return context.getString(R.string.driver_unexpected_link);
+            case NOT_DELETED: return context.getString(R.string.driver_delete_failed, failure.detail);
+            default: return String.valueOf(error.getMessage());
+        }
     }
     /** {hooks dir, temp dir, driver dir, library}; empty driver fields select the system driver. */
     static String[] loaderArguments(Context context) {

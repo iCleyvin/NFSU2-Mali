@@ -9,44 +9,56 @@ import android.content.SharedPreferences;
  */
 final class GameOptions {
     static final class Option {
-        final String key, title, defaultValue;
-        final String[] values, labels;
-        Option(String key, String title, String defaultValue, String[] values, String[] labels) {
-            this.key = key; this.title = title; this.defaultValue = defaultValue; this.values = values; this.labels = labels;
+        final String key, defaultValue;
+        final int titleId;
+        final String[] values;
+        final int[] labelIds;
+        Option(String key, int titleId, String defaultValue, String[] values, int[] labelIds) {
+            this.key = key; this.titleId = titleId; this.defaultValue = defaultValue; this.values = values; this.labelIds = labelIds;
         }
-        String label(String value) {
-            for (int i = 0; i < values.length; i++) if (values[i].equals(value)) return labels[i];
+        String title(Context context) { return context.getString(titleId); }
+        String label(Context context, String value) {
+            for (int i = 0; i < values.length; i++) if (values[i].equals(value)) return context.getString(labelIds[i]);
             return value;
+        }
+        String[] labels(Context context) {
+            String[] labels = new String[labelIds.length];
+            for (int i = 0; i < labels.length; i++) labels[i] = context.getString(labelIds[i]);
+            return labels;
         }
     }
 
     static final String RESOLUTION = "resolution", FPS = "fps", WIDESCREEN = "widescreen", LATENCY = "latency",
-            TEXTURES = "textures", MINIMAP = "minimap", LANGUAGE = "language", MODS = "mods";
+            TEXTURES = "textures", MINIMAP = "minimap", LANGUAGE = "language", MODS = "mods", METER = "meter";
 
     static final Option[] ALL = {
-            new Option(RESOLUTION, "Resolución interna", "75",
+            new Option(RESOLUTION, R.string.opt_resolution, "75",
                     new String[] {"100", "117", "125", "133", "720", "75", "50"},
-                    new String[] {"Nativa · píxel exacto", "117% · texto algo más fino",
-                            "125% · supermuestreo ligero", "133% · supermuestreo medio",
-                            "1280×720 · supermuestreo alto (150%)", "75% · equilibrada", "50% · máximo rendimiento"}),
-            new Option(FPS, "Límite de FPS", "120",
+                    new int[] {R.string.opt_resolution_100, R.string.opt_resolution_117,
+                            R.string.opt_resolution_125, R.string.opt_resolution_133,
+                            R.string.opt_resolution_720, R.string.opt_resolution_75, R.string.opt_resolution_50}),
+            // No frame limit unless the player picks one: a cap hides what the phone can do.
+            new Option(FPS, R.string.opt_fps, "0",
                     new String[] {"30", "60", "90", "120", "0"},
-                    new String[] {"30 FPS · ahorra batería", "60 FPS", "90 FPS", "120 FPS", "Sin límite"}),
-            new Option(WIDESCREEN, "Pantalla panorámica", "on",
+                    new int[] {R.string.opt_fps_30, R.string.opt_fps_60, R.string.opt_fps_90, R.string.opt_fps_120, R.string.opt_fps_0}),
+            new Option(WIDESCREEN, R.string.opt_widescreen, "on",
                     new String[] {"on", "off"},
-                    new String[] {"HUD y cámara corregidos", "Original 4:3 estirado"}),
-            new Option(MINIMAP, "Minimapa", "top",
+                    new int[] {R.string.opt_widescreen_on, R.string.opt_widescreen_off}),
+            new Option(MINIMAP, R.string.opt_minimap, "top",
                     new String[] {"top", "bottom"},
-                    new String[] {"Arriba a la izquierda", "Abajo a la izquierda (original)"}),
-            new Option(LATENCY, "Sincronía CPU/GPU", "2",
+                    new int[] {R.string.opt_minimap_top, R.string.opt_minimap_bottom}),
+            new Option(LATENCY, R.string.opt_latency, "2",
                     new String[] {"2", "1"},
-                    new String[] {"Rendimiento · CPU y GPU en paralelo", "Baja latencia · menos FPS"}),
-            new Option(TEXTURES, "Texturas comprimidas", "auto",
+                    new int[] {R.string.opt_latency_2, R.string.opt_latency_1}),
+            new Option(TEXTURES, R.string.opt_textures, "auto",
                     new String[] {"auto", "cpu"},
-                    new String[] {"Automático · GPU si las soporta", "Convertir en CPU · compatibilidad"}),
-            new Option(MODS, "Mods (carpeta mods)", "on",
+                    new int[] {R.string.opt_textures_auto, R.string.opt_textures_cpu}),
+            new Option(METER, R.string.opt_meter, "off",
+                    new String[] {"off", "small", "line", "box"},
+                    new int[] {R.string.opt_meter_off, R.string.opt_meter_small, R.string.opt_meter_line, R.string.opt_meter_box}),
+            new Option(MODS, R.string.opt_mods, "on",
                     new String[] {"on", "off"},
-                    new String[] {"Activados · se cargan los de la carpeta mods", "Desactivados · juego original"}),
+                    new int[] {R.string.opt_mods_on, R.string.opt_mods_off}),
     };
 
     private static final String PREFS = "nfsu2_game";

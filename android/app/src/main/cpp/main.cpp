@@ -17,6 +17,7 @@
 #include "vertex_formats.h"
 #include "guest_memory.h"
 #include "game_data.h"
+#include "performance_meter.h"
 #include "guest_runtime.h"
 #include "d3d9_bridge.h"
 #include "guest_boot_worker.h"
@@ -328,6 +329,17 @@ extern "C" JNIEXPORT void JNICALL Java_com_nfsu2_androidevolved_GameActivity_nat
     typeGuestText(characters);
     __android_log_print(ANDROID_LOG_INFO,"NFSU2","Android text delivered to guest: %d characters",int(length));
 }
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_nfsu2_androidevolved_GameActivity_nativeReading(JNIEnv* env,jclass){
+    const PerformanceMeter::Reading r=performanceMeter.reading();
+    const jfloat values[]={r.fps,r.worstMs,r.gpuPercent,r.number};
+    jfloatArray out=env->NewFloatArray(4);
+    if(out)env->SetFloatArrayRegion(out,0,4,values);
+    return out;
+}
+extern "C" JNIEXPORT void JNICALL Java_com_nfsu2_androidevolved_GameActivity_nativeGameRoot(JNIEnv* env,jclass,jstring root){
+    const char* value=env->GetStringUTFChars(root,nullptr);if(!value)return;
+    gameRoot=value;env->ReleaseStringUTFChars(root,value);
+}
 extern "C" JNIEXPORT void JNICALL Java_com_nfsu2_androidevolved_GameActivity_nativeLanguage(JNIEnv* env,jclass,jstring language){
     const char* value=env->GetStringUTFChars(language,nullptr);if(!value)return;
     setGuestLanguage(value);env->ReleaseStringUTFChars(language,value);
@@ -400,11 +412,11 @@ int __llvm_profile_write_file(void);
 static void startPgoDumper(){
     static bool started=false;if(started)return;started=true;
     std::thread([]{
-        mkdir("/sdcard/nfsu2/pgo",0777);
-        __llvm_profile_set_filename("/sdcard/nfsu2/pgo/nfsu2.profraw");
+        static const std::string folder=gameRoot+"/pgo",file=folder+"/nfsu2.profraw";mkdir(folder.c_str(),0777);
+        __llvm_profile_set_filename(file.c_str());  // keeps the pointer
         for(;;){
             std::this_thread::sleep_for(std::chrono::seconds(20));
-            if(access("/sdcard/nfsu2/pgo/reset",F_OK)==0){__llvm_profile_reset_counters();unlink("/sdcard/nfsu2/pgo/reset");
+            if(access((folder+"/reset").c_str(),F_OK)==0){__llvm_profile_reset_counters();unlink((folder+"/reset").c_str());
                 __android_log_print(ANDROID_LOG_INFO,"NFSU2","PGO: contadores a cero");continue;}
             int r=__llvm_profile_write_file();
             __android_log_print(ANDROID_LOG_INFO,"NFSU2","PGO: perfil volcado (%d)",r);
@@ -413,9 +425,6 @@ static void startPgoDumper(){
 }
 #endif
 void android_main(android_app* app) {
-#ifdef NFS_PGO_GENERATE
-    startPgoDumper();
-#endif
     configurePipelineCache(app);
     Host host; app->userData = &host; app->onAppCmd = onCommand;app->onInputEvent=onInput;
     try {
@@ -450,13 +459,16 @@ void android_main(android_app* app) {
                 }
                 if (!host.guestAttempted) {
                     host.guestAttempted = true;
-                    host.guestWorker.start(std::string(kGameRoot) + "/SPEED2.EXE");
+#ifdef NFS_PGO_GENERATE
+                    startPgoDumper();  // here, once GameActivity has set gameRoot
+#endif
+                    host.guestWorker.start(gameRoot + "/SPEED2.EXE");
                 }
             }
             auto status=host.guestWorker.status();
             if(status!=host.guestStatus){
                 host.guestStatus=status;
-                showStatus(app,("Datos accesibles: memoria interna/nfsu2\nVulkan 1.1: presentación activa\n"+status).c_str());
+                showStatus(app,("Game data: "+gameRoot+"\nVulkan 1.1: presenting\n"+status).c_str());
             }
             if (host.renderer.device&&!host.renderer.draw()) host.renderer.stop();
         } catch (const std::exception& e) {
