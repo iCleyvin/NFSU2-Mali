@@ -22,6 +22,9 @@ Wii U a 854x480.
   `SPEED2.EXE` y copia a su propia carpeta solo lo que usa el juego. Ya no pide acceso a todos tus archivos.
 - **Más rápido en móviles modestos**, con cada cambio medido en el Helio G99 (ver abajo).
 - **Medidor de rendimiento** con tres diseños, apagado al principio: **Opciones**, **Medidor de rendimiento**.
+- **Lugar del medidor**: **Opciones**, **Lugar del medidor**. Cualquiera de nueve sitios, o **Donde yo lo deje** para
+  arrastrarlo con el dedo en una pantalla como la del juego. La línea va arriba, abajo o a la altura a la que la
+  arrastres. Nunca le quita un toque al juego y se aparta de los controles táctiles.
 - **Sin límite de fps** salvo que elijas uno.
 - **Nombre, icono y paquete propios** (`dev.cleyvin.nfsu2`): se instala al lado del port original.
 
