@@ -80,6 +80,9 @@ No hacen falta, y la app no los copia aunque estén: el desinstalador (`unins…
 que vayan. **Tus partidas del PC no se pasan así**: Windows no las guarda en la carpeta del juego, así que en el teléfono empiezas
 una partida nueva.
 
+**Otro idioma más tarde**: elígelo en **Opciones**, **Idioma**. La app copia solo su archivo de la copia con la que preparaste el
+juego; si esa copia ya no está, te la vuelve a pedir (la carpeta, un `.zip` o la `.iso`) y te dice por qué.
+
 **Espacio.** Unos 2 GB para la copia que pasas al teléfono y otros 2 GB para el juego que prepara la app. Cuando la app diga que
 el juego está listo, puedes borrar la copia.
 

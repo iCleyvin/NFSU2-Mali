@@ -38,6 +38,8 @@ import java.util.concurrent.Executors;
 public final class LauncherActivity extends Activity {
     private static final int REQUEST_DRIVER_ZIP = 45, REQUEST_DRIVER_PROBE = 46, REQUEST_GAME_FOLDER = 47, REQUEST_GAME_ZIP = 48;
     private static final int REQUEST_METER_PLACE = 49; // Options > Meter position > Where I put it
+    // the player's copy again, to take only the file of a language the prepared game lacks
+    private static final int REQUEST_LANGUAGE_FOLDER = 50, REQUEST_LANGUAGE_FILE = 51;
     // NFSU2 green.
     private static final int ACCENT = 0xFF8EE03A;
 
@@ -48,6 +50,8 @@ public final class LauncherActivity extends Activity {
     private boolean playAfterProbe, checkingUpdates, resumed, preparing;
     /** The language chosen for the copy being prepared. */
     private GameFiles.Language preparingLanguage = GameFiles.LANGUAGES[0];
+    /** The language whose file is being fetched from the player's copy. */
+    private GameFiles.Language fetchingLanguage = GameFiles.LANGUAGES[0];
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -217,6 +221,16 @@ public final class LauncherActivity extends Activity {
             if (problem != null) {
                 status.setText(R.string.verify_title);
                 addCheck(problem, false, true);
+                // only the language's file is missing: one button takes it from the player's copy
+                GameFiles.Language missing = GameFiles.missingLanguage(this, GameOptions.language(this));
+                if (missing != null) {
+                    Button fetch = actionButton(getString(R.string.language_get, missing.label), false);
+                    fetch.setEnabled(!preparing);
+                    fetch.setOnClickListener(view -> fetchLanguage(missing));
+                    LinearLayout.LayoutParams fetchParams = new LinearLayout.LayoutParams(-1, dp(46));
+                    fetchParams.topMargin = dp(6);
+                    checksList.addView(fetch, fetchParams);
+                }
             } else {
                 status.setText(getString(R.string.setup_ready, GameFiles.language(GameOptions.language(this)).label));
                 addCheck(getString(R.string.check_game), true, true);
@@ -267,23 +281,115 @@ public final class LauncherActivity extends Activity {
 
     private String languageLabel() { return GameFiles.language(GameOptions.language(this)).label; }
 
-    /** The languages in the prepared game, and "another one", which needs the copy again for its file. */
+    /** Every language of the game; one whose file the prepared game lacks has it copied from the player's copy first. */
     private void chooseLanguage() {
         List<GameFiles.Language> found = GameFiles.installed(this);
-        String[] names = new String[found.size() + 1];
-        int checked = 0;
-        for (int i = 0; i < found.size(); i++) {
-            names[i] = found.get(i).label;
-            if (found.get(i).guest.equals(GameOptions.language(this))) checked = i;
+        GameFiles.Language[] all = GameFiles.LANGUAGES;
+        String[] names = new String[all.length];
+        int checked = -1;
+        for (int i = 0; i < all.length; i++) {
+            names[i] = found.contains(all[i]) || !GameFiles.ready(this) ? all[i].label : getString(R.string.language_needs_file, all[i].label);
+            if (all[i].guest.equals(GameOptions.language(this))) checked = i;
         }
-        names[found.size()] = getString(R.string.language_other);
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(R.string.language)
                 .setSingleChoiceItems(names, checked, (dialog, which) -> {
                     dialog.dismiss();
-                    if (which == found.size()) { chooseLanguageThen(REQUEST_GAME_FOLDER); return; }
-                    GameOptions.prefs(this).edit().putString(GameOptions.LANGUAGE, found.get(which).guest).apply();
+                    if (GameFiles.ready(this) && !found.contains(all[which])) { fetchLanguage(all[which]); return; }
+                    GameOptions.prefs(this).edit().putString(GameOptions.LANGUAGE, all[which].guest).apply();
                     refresh();
                 }).setNegativeButton(R.string.cancel, null).show();
+    }
+
+    /** Takes the file of {@code language} from the copy the game was prepared from, or asks for the copy if that is gone. */
+    private void fetchLanguage(GameFiles.Language language) {
+        fetchingLanguage = language;
+        Uri source = GameOptions.source(this);
+        if (source != null && canRead(source)) copyLanguage(source, GameOptions.sourceIsFile(this), language, true);
+        else askLanguageSource(language, null);
+    }
+
+    /** Asks for the player's copy (folder, ZIP or disc image) to take one language file from; {@code why}: what failed. */
+    private void askLanguageSource(GameFiles.Language language, String why) {
+        fetchingLanguage = language;
+        String path = GameFiles.languagePath(language);
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(R.string.language_title)
+                .setMessage(why == null ? getString(R.string.language_ask_source, language.label, path)
+                        : getString(R.string.language_source_failed, language.label, why))
+                .setPositiveButton(R.string.language_pick_folder, (dialog, which) -> startPicker(readable(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)),
+                        REQUEST_LANGUAGE_FOLDER, getString(R.string.language_title)))
+                .setNeutralButton(R.string.language_pick_file, (dialog, which) -> startPicker(readable(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")), REQUEST_LANGUAGE_FILE, getString(R.string.language_title)))
+                .setNegativeButton(R.string.cancel, null).show();
+    }
+
+    /** Copies one language file in the background; then that language is the game's. Every failure is said as it is. */
+    private void copyLanguage(Uri source, boolean file, GameFiles.Language language, boolean remembered) {
+        preparing = true;
+        status.setText(getString(R.string.language_copying, language.label, 0L));
+        refresh();
+        worker.execute(() -> {
+            long[] shown = {-1};
+            GameFiles.Progress progress = (done, total) -> {
+                long percent = total <= 0 ? 0 : done * 100 / total;
+                if (percent == shown[0]) return;
+                shown[0] = percent;
+                main.post(() -> status.setText(getString(R.string.language_copying, language.label, percent)));
+            };
+            try {
+                GameFiles.addLanguage(this, source, file, language, progress);
+                GameOptions.prefs(this).edit().putString(GameOptions.LANGUAGE, language.guest).apply();
+                if (!remembered) rememberSource(source, file);
+                main.post(() -> {
+                    preparing = false;
+                    refresh();
+                    message(getString(R.string.language_title), getString(R.string.language_added, language.label));
+                });
+            } catch (Throwable error) {  // also an Error: never without a word
+                android.util.Log.e("NFSU2", "Copying the language file failed", error);
+                String why = error instanceof GameFiles.Refused ? error.getMessage() : getString(R.string.setup_failed, GameFiles.explain(this, error));
+                main.post(() -> {
+                    preparing = false;
+                    refresh();
+                    // from the remembered copy: say why, and offer to choose it again; a copy just chosen: say why
+                    if (remembered) askLanguageSource(language, why);
+                    else message(getString(R.string.language_title), why);
+                });
+            }
+        });
+    }
+
+    /** A picker's choice that can be kept: the copy is read again later for a language file. */
+    private static Intent readable(Intent pick) {
+        return pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+    }
+
+    /** Keeps Android's permission to read the player's copy past this session; false if Android would not. */
+    private boolean keepReading(Uri source) {
+        try {
+            getContentResolver().takePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            return true;
+        } catch (RuntimeException refused) {
+            // the copy is read now all the same; only a later language file will ask for it again
+            android.util.Log.w("NFSU2", "No lasting permission for " + source, refused);
+            return false;
+        }
+    }
+
+    /** The copy the game comes from, for its language files; the permission for the one before is given back. */
+    private void rememberSource(Uri source, boolean file) {
+        Uri before = GameOptions.source(this);
+        if (before != null && !before.equals(source)) {
+            try { getContentResolver().releasePersistableUriPermission(before, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+            catch (RuntimeException alreadyGone) { android.util.Log.i("NFSU2", "Permission already gone: " + before); }
+        }
+        if (canRead(source)) GameOptions.rememberSource(this, source, file);
+    }
+
+    private boolean canRead(Uri source) {
+        for (android.content.UriPermission kept : getContentResolver().getPersistedUriPermissions())
+            if (kept.getUri().equals(source) && kept.isReadPermission()) return true;
+        return false;
     }
 
     /** Asks the language of the game, then opens Android's picker for the copy. */
@@ -295,8 +401,8 @@ public final class LauncherActivity extends Activity {
                     preparingLanguage = GameFiles.LANGUAGES[which];
                     // Any file: file managers give .iso, .bin or .mdf files many different types, and GameFiles tells
                     // a wrong pick (a RAR, the installer...) by its content, with a message that says what it is.
-                    Intent pick = request == REQUEST_GAME_FOLDER ? new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                            : new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                    Intent pick = readable(request == REQUEST_GAME_FOLDER ? new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                            : new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"));
                     startPicker(pick, request, getString(R.string.setup_title));
                 }).setNegativeButton(R.string.cancel, null).show();
     }
@@ -325,6 +431,7 @@ public final class LauncherActivity extends Activity {
                 if (file) GameFiles.fromFile(this, source, language, progress);
                 else GameFiles.fromFolder(this, source, language, progress);
                 GameOptions.prefs(this).edit().putString(GameOptions.LANGUAGE, language.guest).apply();
+                rememberSource(source, file);
                 main.post(() -> {
                     preparing = false;
                     refresh();
@@ -492,7 +599,12 @@ public final class LauncherActivity extends Activity {
         // A picker closed without a choice falls through every branch: the player cancelled it, nothing to say.
         if ((requestCode == REQUEST_GAME_FOLDER || requestCode == REQUEST_GAME_ZIP) && resultCode == RESULT_OK
                 && data != null && data.getData() != null) {
+            keepReading(data.getData());
             prepareGame(data.getData(), requestCode == REQUEST_GAME_ZIP);
+        } else if ((requestCode == REQUEST_LANGUAGE_FOLDER || requestCode == REQUEST_LANGUAGE_FILE) && resultCode == RESULT_OK
+                && data != null && data.getData() != null) {
+            keepReading(data.getData());
+            copyLanguage(data.getData(), requestCode == REQUEST_LANGUAGE_FILE, fetchingLanguage, false);
         } else if (requestCode == REQUEST_METER_PLACE && resultCode == RESULT_OK && data != null) {
             saveMeterPlace(MeterPlacement.CUSTOM, data.getStringExtra(MeterPlacementActivity.SPOT));
         } else if (requestCode == REQUEST_DRIVER_PROBE) {
@@ -638,6 +750,15 @@ public final class LauncherActivity extends Activity {
     private boolean refuseBrokenGame() {
         String problem = GameFiles.problem(this, GameOptions.language(this));
         if (problem == null) return false;
+        GameFiles.Language missing = GameFiles.missingLanguage(this, GameOptions.language(this));
+        if (missing != null) {  // only the language's file: take it from the player's copy, nothing more
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle(R.string.verify_title)
+                    .setMessage(problem)
+                    .setPositiveButton(getString(R.string.language_get, missing.label), (dialog, which) -> fetchLanguage(missing))
+                    .setNegativeButton(R.string.cancel, null).show();
+            return true;
+        }
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(R.string.verify_title)
                 .setMessage(getString(R.string.verify_message, problem))

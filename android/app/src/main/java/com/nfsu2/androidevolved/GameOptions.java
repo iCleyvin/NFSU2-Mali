@@ -118,7 +118,27 @@ final class GameOptions {
 
     /** The game's language folder name (LANGUAGES/<file>.bin) chosen in the launcher. */
     static String language(Context context) {
-        return prefs(context).getString(LANGUAGE, "Spanish");
+        String chosen = prefs(context).getString(LANGUAGE, null);
+        if (chosen != null) return chosen;
+        // never chosen (a game prepared by an older build): Spanish if it is there, else a language that is
+        java.util.List<GameFiles.Language> installed = GameFiles.installed(context);
+        for (GameFiles.Language language : installed) if (language.guest.equals("Spanish")) return language.guest;
+        return installed.isEmpty() ? "Spanish" : installed.get(0).guest;
+    }
+
+    // The player's copy the game was prepared from (a folder, or a ZIP or disc image), kept with Android's lasting
+    // permission so a language file can be taken from it later without asking again.
+    static final String SOURCE = "game_source", SOURCE_FILE = "game_source_file";
+
+    static android.net.Uri source(Context context) {
+        String uri = prefs(context).getString(SOURCE, null);
+        return uri == null ? null : android.net.Uri.parse(uri);
+    }
+
+    static boolean sourceIsFile(Context context) { return prefs(context).getBoolean(SOURCE_FILE, false); }
+
+    static void rememberSource(Context context, android.net.Uri source, boolean file) {
+        prefs(context).edit().putString(SOURCE, source.toString()).putBoolean(SOURCE_FILE, file).apply();
     }
 
     /** Render size for the selected resolution on a display of width × height (landscape). */

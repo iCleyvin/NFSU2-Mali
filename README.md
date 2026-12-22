@@ -76,6 +76,9 @@ files and the languages you do not choose (yours and English are kept). The game
 `00000000.256`: it does not matter whether they come. **Your PC saves do not come this way**: Windows does not keep them in the game
 folder, so on the phone you start a new game.
 
+**Another language later**: choose it in **Options**, **Language**. The app copies only its file from the copy you prepared the game
+from; if that copy is no longer there, it asks for it again (the folder, a `.zip` or the `.iso`) and says why.
+
 **Space.** About 2 GB for the copy you bring to the phone and another 2 GB for the game the app prepares. Once the app says the
 game is ready, you can delete the copy.
 

@@ -70,6 +70,20 @@ final class GameFiles {
 
     interface Progress { void update(long done, long total); }
 
+    /** Which files of the game folder a copy takes, by their path in it. */
+    private interface Pick { boolean take(String path); }
+
+    /** The whole game in a language (a preparation), or one file added to the prepared game. */
+    private static final class Job {
+        final Pick pick;
+        final boolean whole;
+        /** For one file: its path in the game folder as the game names it, whatever the copy's capitals. */
+        final String into;
+        int taken;
+        Job(Pick pick, boolean whole, String into) { this.pick = pick; this.whole = whole; this.into = into; }
+        String target(String path) { return into != null ? into : path; }
+    }
+
     private GameFiles() {}
 
     static File root(Context context) {
@@ -101,6 +115,19 @@ final class GameFiles {
         return found;
     }
 
+    /** The chosen language when its file is missing from the prepared game (the rest is there), else null. */
+    static Language missingLanguage(Context context, String guestLanguage) {
+        Language language = language(guestLanguage);
+        String problem = problem(context, guestLanguage);
+        return problem != null && problem.equals(missingText(context, language)) ? language : null;
+    }
+
+    static String languagePath(Language language) { return "LANGUAGES/" + language.file + ".bin"; }
+
+    private static String missingText(Context context, Language language) {
+        return context.getString(R.string.verify_missing_language, language.label, languagePath(language));
+    }
+
     /**
      * What keeps the prepared game from starting, in the player's words, or null: the same checks as
      * checkGameData() in game_data.h, made before the game opens so it never ends in a black screen.
@@ -115,8 +142,7 @@ final class GameFiles {
             if (entries == null || entries.length == 0) return context.getString(R.string.verify_missing_folder, folder);
         }
         Language language = language(guestLanguage);
-        if (!new File(root, "LANGUAGES/" + language.file + ".bin").isFile())
-            return context.getString(R.string.verify_missing_language, language.label, "LANGUAGES/" + language.file + ".bin");
+        if (!new File(root, languagePath(language)).isFile()) return missingText(context, language);
         return null;
     }
 
@@ -150,21 +176,22 @@ final class GameFiles {
         Item(String path, String shown, long size, Object handle) { this.path = path; this.shown = shown; this.size = size; this.handle = handle; }
     }
 
-    /** Checks SPEED2.EXE, then copies what the game uses, keeping what is already there with the same size. */
-    private static void copy(Context context, List<Item> items, Opener opener, Language language, Progress progress) throws IOException {
+    /** Checks SPEED2.EXE, then copies what the job takes, keeping what is already there with the same size. */
+    private static void copy(Context context, List<Item> items, Opener opener, Job job, Progress progress) throws IOException {
         Item exe = null;
         long total = 0;
         for (Item item : items) {
             if (item.path.equalsIgnoreCase("SPEED2.EXE")) exe = item;
-            if (wanted(item.path, language)) total += item.size;
+            if (job.pick.take(item.path)) total += item.size;
         }
         if (exe == null) throw new Refused(context.getString(R.string.setup_no_exe));
         try (InputStream input = opener.open(exe)) { checkExe(context, input, exe); }
-        File root = prepareRoot(context, total);
+        File root = prepareRoot(context, total, job.whole);
         long done = 0;
         for (Item item : items) {
-            if (!wanted(item.path, language)) continue;
-            File target = new File(root, item.path);
+            if (!job.pick.take(item.path)) continue;
+            job.taken++;
+            File target = new File(root, job.target(item.path));
             if (!(target.isFile() && target.length() == item.size)) {
                 InputStream input;
                 try { input = opener.open(item); }
@@ -175,13 +202,45 @@ final class GameFiles {
             done += item.size;
             progress.update(done, total);
         }
-        finish(context, root);
+        if (job.whole) finish(context, root);
     }
 
     // ---- From a folder ---------------------------------------------------------------------------------
 
     /** Copies the game from a folder picked with Android's folder picker (the game folder or one above it). */
     static void fromFolder(Context context, Uri tree, Language language, Progress progress) throws IOException {
+        fromFolder(context, tree, prepare(language), progress);
+    }
+
+    private static Job prepare(Language language) { return new Job(path -> wanted(path, language), true, null); }
+
+    /**
+     * Adds the file of {@code language} to the prepared game from the player's copy (a folder or, {@code file}, a ZIP or
+     * disc image), touching nothing else. Refused, with the reason, if that copy does not have it.
+     */
+    static void addLanguage(Context context, Uri source, boolean file, Language language, Progress progress) throws IOException {
+        if (!ready(context)) throw new Refused(context.getString(R.string.language_not_prepared));
+        String path = languagePath(language);
+        Job job = new Job(path::equalsIgnoreCase, false, path);
+        if (file) fromFile(context, source, job, progress);
+        else fromFolder(context, source, job, progress);
+        if (job.taken == 0)
+            throw new Refused(context.getString(R.string.language_not_in_copy, language.label, path, sourceName(context, source, file)));
+        if (!new File(root(context), path).isFile()) throw new Refused(context.getString(R.string.err_open, new File(root(context), path).getPath()));
+    }
+
+    /** The name of the player's copy, for messages. */
+    static String sourceName(Context context, Uri source, boolean file) {
+        if (file) return displayName(context.getContentResolver(), source);
+        try {
+            String id = DocumentsContract.getTreeDocumentId(source);
+            return id.contains(":") ? id.substring(id.indexOf(':') + 1) : id;
+        } catch (RuntimeException notATree) {
+            return source.toString();
+        }
+    }
+
+    private static void fromFolder(Context context, Uri tree, Job job, Progress progress) throws IOException {
         ContentResolver resolver = context.getContentResolver();
         String top = DocumentsContract.getTreeDocumentId(tree);
         String[] game = findGame(context, resolver, tree, top, "", 2);
@@ -189,7 +248,7 @@ final class GameFiles {
         List<Item> items = new ArrayList<>();
         list(context, resolver, tree, game[0], "", game[1], items);
         copy(context, items, item -> open(context, resolver, DocumentsContract.buildDocumentUriUsingTree(tree, (String) item.handle), item.shown),
-                language, progress);
+                job, progress);
     }
 
     /** {document id, shown path} of the folder that holds SPEED2.EXE, or null. */
@@ -264,6 +323,10 @@ final class GameFiles {
 
     /** Copies the game from a picked file, told by its content: a ZIP of the game folder, or a disc image. */
     static void fromFile(Context context, Uri file, Language language, Progress progress) throws IOException {
+        fromFile(context, file, prepare(language), progress);
+    }
+
+    private static void fromFile(Context context, Uri file, Job job, Progress progress) throws IOException {
         ContentResolver resolver = context.getContentResolver();
         String name = displayName(resolver, file);
         byte[] head;
@@ -272,7 +335,7 @@ final class GameFiles {
         catch (IOException error) { throw readFailure(context, name, error); }
         if (head.length == 0) throw new Refused(context.getString(R.string.format_empty, name));
         switch (CopyFormats.sniff(head, name)) {
-            case ZIP: fromZipAnyNames(context, file, name, language, progress); return;
+            case ZIP: fromZipAnyNames(context, file, name, job, progress); return;
             case RAR: throw new Refused(context.getString(R.string.format_archive, name, "RAR"));
             case SEVEN_ZIP: throw new Refused(context.getString(R.string.format_archive, name, "7-Zip"));
             case GZIP: throw new Refused(context.getString(R.string.format_archive, name, "gzip / tar.gz"));
@@ -280,7 +343,7 @@ final class GameFiles {
                 throw new Refused(context.getString(R.string.format_installer_file, name));
             case PROGRAM: throw new Refused(context.getString(R.string.format_program, name));
             case DISC_DESCRIPTOR: throw new Refused(context.getString(R.string.format_descriptor, name));
-            default: fromDisc(context, file, name, head, language, progress);
+            default: fromDisc(context, file, name, head, job, progress);
         }
     }
 
@@ -302,19 +365,19 @@ final class GameFiles {
     }
 
     /** A ZIP made on Windows may name its files in the old DOS code page instead of UTF-8: then it is read again so. */
-    private static void fromZipAnyNames(Context context, Uri zip, String name, Language language, Progress progress) throws IOException {
+    private static void fromZipAnyNames(Context context, Uri zip, String name, Job job, Progress progress) throws IOException {
         try {
-            fromZip(context, zip, name, StandardCharsets.UTF_8, language, progress);
+            fromZip(context, zip, name, StandardCharsets.UTF_8, job, progress);
         } catch (Refused refused) {
             if (!(refused.getCause() instanceof IllegalArgumentException)) throw refused;
             Charset dos;
             try { dos = Charset.forName("IBM437"); } catch (RuntimeException unsupported) { throw refused; }
-            fromZip(context, zip, name, dos, language, progress);
+            fromZip(context, zip, name, dos, job, progress);
         }
     }
 
     /** Copies the game from a ZIP of the game folder: one pass to find SPEED2.EXE and check it, one to copy. */
-    private static void fromZip(Context context, Uri zip, String name, Charset names, Language language, Progress progress) throws IOException {
+    private static void fromZip(Context context, Uri zip, String name, Charset names, Job job, Progress progress) throws IOException {
         ContentResolver resolver = context.getContentResolver();
         String prefix = null;
         List<ZipEntry> entries = new ArrayList<>();
@@ -347,9 +410,9 @@ final class GameFiles {
         long total = 0;
         for (ZipEntry entry : entries) {
             String path = entry.getName().replace('\\', '/');
-            if (path.startsWith(prefix) && wanted(path.substring(prefix.length()), language)) total += Math.max(0, entry.getSize());
+            if (path.startsWith(prefix) && job.pick.take(path.substring(prefix.length()))) total += Math.max(0, entry.getSize());
         }
-        File root = prepareRoot(context, total);
+        File root = prepareRoot(context, total, job.whole);
         long done = 0;
         String current = name;
         try (ZipInputStream input = new ZipInputStream(open(context, resolver, zip, name), names)) {
@@ -358,16 +421,17 @@ final class GameFiles {
                 if (entry.isDirectory() || !path.startsWith(prefix)) continue;
                 String inGame = path.substring(prefix.length());
                 // A path that climbs out of the game folder is never written (a crafted ZIP could reach other files).
-                if (inGame.contains("..") || !wanted(inGame, language)) continue;
+                if (inGame.contains("..") || !job.pick.take(inGame)) continue;
+                job.taken++;
                 current = name + ": " + path;
-                File target = new File(root, inGame);
+                File target = new File(root, job.target(inGame));
                 if (!(target.isFile() && target.length() == entry.getSize())) write(context, input, target, current, entry.getSize());
                 done += Math.max(0, entry.getSize());
                 progress.update(done, total);
             }
         } catch (Refused refused) { throw refused; }
         catch (IOException | RuntimeException error) { throw zipFailure(context, current, error); }
-        finish(context, root);
+        if (job.whole) finish(context, root);
     }
 
     private static Refused zipFailure(Context context, String shown, Throwable error) {
@@ -377,7 +441,7 @@ final class GameFiles {
     }
 
     /** Copies the game from a disc image (DiscImage): one with the game folder in it, as made from an installed game. */
-    private static void fromDisc(Context context, Uri file, String name, byte[] head, Language language, Progress progress) throws IOException {
+    private static void fromDisc(Context context, Uri file, String name, byte[] head, Job job, Progress progress) throws IOException {
         ContentResolver resolver = context.getContentResolver();
         ParcelFileDescriptor descriptor;
         try { descriptor = resolver.openFileDescriptor(file, "r"); }
@@ -405,7 +469,7 @@ final class GameFiles {
             for (DiscImage.Entry entry : disc.files())
                 if (entry.path.startsWith(game))
                     items.add(new Item(entry.path.substring(game.length()), name + ": " + entry.path, entry.size, entry));
-            copy(context, items, item -> disc.open((DiscImage.Entry) item.handle), language, progress);
+            copy(context, items, item -> disc.open((DiscImage.Entry) item.handle), job, progress);
         } catch (DiscImage.Failure failure) {
             throw discFailure(context, name, head, failure, size);
         } catch (Refused refused) {
@@ -457,11 +521,12 @@ final class GameFiles {
         } catch (java.security.NoSuchAlgorithmException impossible) { throw new IOException(impossible); }
     }
 
-    private static File prepareRoot(Context context, long total) throws IOException {
+    /** The game folder, with room for {@code total} bytes; for a whole preparation, marked as not ready until it ends. */
+    private static File prepareRoot(Context context, long total, boolean whole) throws IOException {
         File root = root(context);
         if (!root.isDirectory() && !root.mkdirs()) throw new Refused(context.getString(R.string.err_create_folder, root.getPath(), folderReason(context, root)));
         File done = new File(root, DONE);
-        if (done.exists() && !done.delete()) throw new Refused(context.getString(R.string.err_delete, done.getPath()));
+        if (whole && done.exists() && !done.delete()) throw new Refused(context.getString(R.string.err_delete, done.getPath()));
         long free = root.getUsableSpace();
         if (free < total)
             throw new Refused(context.getString(R.string.setup_no_space, gigabytes(total), gigabytes(free)));
