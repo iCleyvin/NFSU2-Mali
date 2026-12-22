@@ -93,6 +93,14 @@ final class RacingControlsView extends View {
         c.area.offset(dx,dy);
     }
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) { layoutControls(); }
+    /** Where the controls are drawn now ({left, top, right, bottom} in pixels), for the performance meter to keep clear of
+     *  (MeterPlacement); none while a gamepad hides them. */
+    java.util.List<float[]> shownAreas() {
+        java.util.List<float[]> drawn = new ArrayList<>();
+        if (hiddenByGamepad && !editing) return drawn;
+        for (Control c : controls) drawn.add(new float[] {c.area.left*scale, c.area.top*scale, c.area.right*scale, c.area.bottom*scale});
+        return drawn;
+    }
     void setGameMode(boolean driving) {
         if(editing||lastGameMode==driving)return;
         lastGameMode=driving;racing=driving;layoutControls();

@@ -111,6 +111,7 @@ final class Diagnostics {
             for (GameOptions.Option option : GameOptions.ALL)
                 info.append(option.key).append('=').append(GameOptions.get(context, option.key)).append('\n');
             info.append("language=").append(GameOptions.language(context)).append('\n');
+            info.append("meter_place=").append(GameOptions.meterPlace(context)).append(' ').append(GameOptions.meterSpot(context)).append('\n');
             add(zip, "informe.txt", info.toString().getBytes(StandardCharsets.UTF_8));
             add(zip, "logcat.txt", logcat(0));
             // The game's own log (game_log.h): kept after Android drops its logcat lines.

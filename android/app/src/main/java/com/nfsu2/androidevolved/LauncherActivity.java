@@ -37,6 +37,7 @@ import java.util.concurrent.Executors;
  */
 public final class LauncherActivity extends Activity {
     private static final int REQUEST_DRIVER_ZIP = 45, REQUEST_DRIVER_PROBE = 46, REQUEST_GAME_FOLDER = 47, REQUEST_GAME_ZIP = 48;
+    private static final int REQUEST_METER_PLACE = 49; // Options > Meter position > Where I put it
     // NFSU2 green.
     private static final int ACCENT = 0xFF8EE03A;
 
@@ -250,8 +251,12 @@ public final class LauncherActivity extends Activity {
         optionsList.addView(optionRow(getString(R.string.option_probe), getString(R.string.option_probe_value), () -> probeDriver(false)));
         optionsList.addView(optionRow(getString(R.string.language), languageLabel(), this::chooseLanguage));
         optionsList.addView(optionRow(getString(R.string.cache_reset_title), getString(R.string.option_reset_cache_value), () -> GraphicsCache.prompt(this)));
-        for (GameOptions.Option option : GameOptions.ALL)
+        for (GameOptions.Option option : GameOptions.ALL) {
             optionsList.addView(optionRow(option.title(this), option.label(this, GameOptions.get(this, option.key)), () -> chooseOption(option)));
+            // the meter's place, only while there is a meter
+            if (option.key.equals(GameOptions.METER) && !MeterView.OFF.equals(GameOptions.get(this, GameOptions.METER)))
+                optionsList.addView(optionRow(getString(R.string.meter_place), getString(MeterPlacement.nameOf(GameOptions.get(this, GameOptions.METER), meterPlace())), this::chooseMeterPlace));
+        }
         optionsList.addView(optionRow(getString(R.string.online_server), GameOptions.onlineServer(this), this::chooseOnlineServer));
         optionsList.addView(optionRow(getString(R.string.option_updates),
                 checkingUpdates ? getString(R.string.updates_checking) : getString(R.string.version_value, ReleaseUpdates.installed(this)), () -> checkUpdates(true)));
@@ -346,6 +351,28 @@ public final class LauncherActivity extends Activity {
                     GameOptions.set(this, option.key, option.values[which]);
                     dialog.dismiss(); refreshOptions();
                 }).setNegativeButton(R.string.cancel, null).show();
+    }
+
+    /** The meter's place as its design uses it: the line only at the top or the bottom. */
+    private String meterPlace() {
+        return MeterPlacement.forDesign(GameOptions.get(this, GameOptions.METER), GameOptions.meterPlace(this), GameOptions.meterSpot(this));
+    }
+
+    /** Options > Meter position: the nine places, or "Where I put it" on its own screen (MeterPlacementActivity). */
+    private void chooseMeterPlace() {
+        String design = GameOptions.get(this, GameOptions.METER);
+        MeterPlaceDialog.show(this, android.R.style.Theme_DeviceDefault_Dialog_Alert, design, meterPlace(), chosen -> {
+            if (!MeterPlacement.CUSTOM.equals(chosen)) { saveMeterPlace(chosen, null); return; }
+            String now = GameOptions.meterPlacement(this).spot();
+            startActivityForResult(MeterPlacementActivity.intent(this, design, now), REQUEST_METER_PLACE);
+        });
+    }
+
+    private void saveMeterPlace(String place, String spot) {
+        if (!GameOptions.saveMeterPlace(this, place, spot))
+            message(getString(R.string.meter_place), getString(R.string.meter_place_not_saved,
+                    android.text.format.Formatter.formatShortFileSize(this, getFilesDir().getUsableSpace())));
+        refreshOptions();
     }
 
     private void chooseOnlineServer() {
@@ -466,6 +493,8 @@ public final class LauncherActivity extends Activity {
         if ((requestCode == REQUEST_GAME_FOLDER || requestCode == REQUEST_GAME_ZIP) && resultCode == RESULT_OK
                 && data != null && data.getData() != null) {
             prepareGame(data.getData(), requestCode == REQUEST_GAME_ZIP);
+        } else if (requestCode == REQUEST_METER_PLACE && resultCode == RESULT_OK && data != null) {
+            saveMeterPlace(MeterPlacement.CUSTOM, data.getStringExtra(MeterPlacementActivity.SPOT));
         } else if (requestCode == REQUEST_DRIVER_PROBE) {
             showDriverReport(resultCode == RESULT_OK && data != null ? data.getStringExtra("gpu_report")
                     : "{\"probeError\":" + org.json.JSONObject.quote(getString(R.string.probe_cancelled)) + ",\"driverLoadFailed\":true}");

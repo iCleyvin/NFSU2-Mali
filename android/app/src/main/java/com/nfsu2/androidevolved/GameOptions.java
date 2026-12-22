@@ -85,6 +85,25 @@ final class GameOptions {
         prefs(context).edit().putString(key, value).apply();
     }
 
+    // Options > Meter position (MeterPlacement): one of its nine places or CUSTOM, and for CUSTOM where the player put it.
+    static final String METER_PLACE = "meter_place", METER_SPOT = "meter_spot";
+
+    static String meterPlace(Context context) { return prefs(context).getString(METER_PLACE, null); }
+
+    static String meterSpot(Context context) { return prefs(context).getString(METER_SPOT, null); }
+
+    /** Where the chosen meter goes: the saved place, or where its design always was. */
+    static MeterPlacement meterPlacement(Context context) {
+        return MeterPlacement.of(get(context, METER), meterPlace(context), meterSpot(context));
+    }
+
+    /** Saves the meter's place ({@code spot}: where it is, for CUSTOM; otherwise null) at once. False if Android could not. */
+    static boolean saveMeterPlace(Context context, String place, String spot) {
+        SharedPreferences.Editor edit = prefs(context).edit().putString(METER_PLACE, place);
+        if (spot != null) edit.putString(METER_SPOT, spot);
+        return edit.commit();
+    }
+
     static final String ONLINE_SERVER = "online_server", DEFAULT_ONLINE_SERVER = "eahub.eu";
 
     /** EA Nation replacement server: the game's *.ea.com hosts resolve to this name or IPv4 address. */

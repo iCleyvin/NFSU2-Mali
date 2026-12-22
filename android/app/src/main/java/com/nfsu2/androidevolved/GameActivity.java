@@ -12,6 +12,7 @@ import android.widget.Toast;
 import android.widget.TextView;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.PopupWindow;
 import android.graphics.Color;
@@ -260,6 +261,8 @@ public final class GameActivity extends NativeActivity {
     // ---- Performance meter: the design chosen in the launcher, one reading a second (performance_meter.h) ----
     private PopupWindow meterWindow;
     private MeterView meter;
+    private MeterPlacement meterPlace;
+    private int meterX, meterY;
     private MeterReading.Source meterSource;
     private final android.os.Handler meterHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable meterTick = new Runnable() {
@@ -268,24 +271,42 @@ public final class GameActivity extends NativeActivity {
             meterHandler.postDelayed(this, 250);
             if (meterSource == null) meterSource = new MeterReading.Source(GameActivity.this, GpuDrivers.selected(GameActivity.this) == null ? null : GpuDrivers.selected(GameActivity.this).name);
             MeterReading reading = meterSource.next(nativeReading());
-            if (reading != null) meter.show(reading);
+            if (reading == null) return;
+            moveMeter();
+            meter.show(reading);
         }
     };
     private void addMeter(String design) {
         if (MeterView.OFF.equals(design)) return;
         meter = MeterView.create(this, design);
-        boolean line = MeterView.LINE.equals(design);
-        meterWindow = new PopupWindow(meter, line ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT,
+        meterPlace = GameOptions.meterPlacement(this);
+        if (meter instanceof MeterLine) ((MeterLine) meter).putAtBottom(meterPlace.atBottom());
+        meterWindow = new PopupWindow(meter, meterPlace.line ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, false);
         meterWindow.setTouchable(false);
         meterWindow.setClippingEnabled(false);
     }
     private void showMeter() {
         if (meterWindow == null || meterWindow.isShowing()) return;
-        int margin = MeterView.LINE.equals(GameOptions.get(this, GameOptions.METER)) ? 0 : Math.round(4 * getResources().getDisplayMetrics().density);
-        meterWindow.showAtLocation(getWindow().getDecorView(), Gravity.TOP | Gravity.END, margin, margin);
+        meterCorner();
+        meterWindow.showAtLocation(getWindow().getDecorView(), Gravity.TOP | Gravity.LEFT, meterX, meterY);
         meterHandler.removeCallbacks(meterTick);
         meterHandler.post(meterTick);
+    }
+    /** Works out where the meter goes now (meterX, meterY): its place, clear of the touch controls that are shown. It takes
+     *  no touches (setTouchable(false)): the game and the controls get every one. */
+    private void meterCorner() {
+        View screen = getWindow().getDecorView();
+        meter.measure(View.MeasureSpec.makeMeasureSpec(screen.getWidth(), View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED);
+        java.util.List<float[]> controls = touchControls == null ? java.util.Collections.<float[]>emptyList() : touchControls.shownAreas();
+        float[] at = meterPlace.where(screen, meter.getMeasuredWidth(), meter.getMeasuredHeight(), controls);
+        meterX = Math.round(at[0]);
+        meterY = Math.round(at[1]);
+    }
+    private void moveMeter() {
+        int x = meterX, y = meterY;
+        meterCorner();
+        if ((x != meterX || y != meterY) && meterWindow.isShowing()) meterWindow.update(meterX, meterY, -1, -1);
     }
     public void setStatus(String message) {
         runOnUiThread(() -> {
