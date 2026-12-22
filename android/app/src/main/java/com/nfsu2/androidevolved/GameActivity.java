@@ -290,6 +290,7 @@ public final class GameActivity extends NativeActivity {
         if (meterWindow == null || meterWindow.isShowing()) return;
         meterCorner();
         meterWindow.showAtLocation(getWindow().getDecorView(), Gravity.TOP | Gravity.LEFT, meterX, meterY);
+        logMeter();
         meterHandler.removeCallbacks(meterTick);
         meterHandler.post(meterTick);
     }
@@ -306,7 +307,17 @@ public final class GameActivity extends NativeActivity {
     private void moveMeter() {
         int x = meterX, y = meterY;
         meterCorner();
-        if ((x != meterX || y != meterY) && meterWindow.isShowing()) meterWindow.update(meterX, meterY, -1, -1);
+        // the popup window itself moves (its view is never translated, so it is not drawn clipped)
+        if ((x != meterX || y != meterY) && meterWindow.isShowing()) {
+            meterWindow.update(meterX, meterY, -1, -1);
+            logMeter();
+        }
+    }
+    private void logMeter() {
+        View screen = getWindow().getDecorView();
+        android.util.Log.i("Meter", "meter: " + GameOptions.get(this, GameOptions.METER) + " at place " + meterPlace.name + " "
+                + meterPlace.spot() + ", " + meter.getMeasuredWidth() + "x" + meter.getMeasuredHeight() + " at " + meterX + "," + meterY
+                + " on " + screen.getWidth() + "x" + screen.getHeight());
     }
     public void setStatus(String message) {
         runOnUiThread(() -> {
