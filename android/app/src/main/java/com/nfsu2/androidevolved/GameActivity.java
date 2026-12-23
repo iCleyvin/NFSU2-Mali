@@ -255,69 +255,16 @@ public final class GameActivity extends NativeActivity {
         controlsWindow = new PopupWindow(touchControls, ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT, false);
         controlsWindow.setClippingEnabled(false);
-        addMeter(GameOptions.get(this, GameOptions.METER));
+        addMeter();
     }
 
     // ---- Performance meter: the design chosen in the launcher, one reading a second (performance_meter.h) ----
-    private PopupWindow meterWindow;
-    private MeterView meter;
-    private MeterPlacement meterPlace;
-    private int meterX, meterY;
-    private MeterReading.Source meterSource;
-    private final android.os.Handler meterHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable meterTick = new Runnable() {
-        @Override public void run() {
-            if (!foreground || meter == null) return;
-            meterHandler.postDelayed(this, 250);
-            if (meterSource == null) meterSource = new MeterReading.Source(GameActivity.this, GpuDrivers.selected(GameActivity.this) == null ? null : GpuDrivers.selected(GameActivity.this).name);
-            MeterReading reading = meterSource.next(nativeReading());
-            if (reading == null) return;
-            moveMeter();
-            meter.show(reading);
-        }
-    };
-    private void addMeter(String design) {
-        if (MeterView.OFF.equals(design)) return;
-        meter = MeterView.create(this, design);
-        meterPlace = GameOptions.meterPlacement(this);
-        if (meter instanceof MeterLine) ((MeterLine) meter).putAtBottom(meterPlace.atBottom());
-        meterWindow = new PopupWindow(meter, meterPlace.line ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, false);
-        meterWindow.setTouchable(false);
-        meterWindow.setClippingEnabled(false);
-    }
-    private void showMeter() {
-        if (meterWindow == null || meterWindow.isShowing()) return;
-        meterCorner();
-        meterWindow.showAtLocation(getWindow().getDecorView(), Gravity.TOP | Gravity.LEFT, meterX, meterY);
-        logMeter();
-        meterHandler.removeCallbacks(meterTick);
-        meterHandler.post(meterTick);
-    }
-    /** Works out where the meter goes now (meterX, meterY): its place, clear of the touch controls that are shown. It takes
-     *  no touches (setTouchable(false)): the game and the controls get every one. */
-    private void meterCorner() {
-        View screen = getWindow().getDecorView();
-        meter.measure(View.MeasureSpec.makeMeasureSpec(screen.getWidth(), View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED);
-        java.util.List<float[]> controls = touchControls == null ? java.util.Collections.<float[]>emptyList() : touchControls.shownAreas();
-        float[] at = meterPlace.where(screen, meter.getMeasuredWidth(), meter.getMeasuredHeight(), controls);
-        meterX = Math.round(at[0]);
-        meterY = Math.round(at[1]);
-    }
-    private void moveMeter() {
-        int x = meterX, y = meterY;
-        meterCorner();
-        // the popup window itself moves (its view is never translated, so it is not drawn clipped)
-        if ((x != meterX || y != meterY) && meterWindow.isShowing()) {
-            meterWindow.update(meterX, meterY, -1, -1);
-            logMeter();
-        }
-    }
-    private void logMeter() {
-        View screen = getWindow().getDecorView();
-        android.util.Log.i("Meter", "meter: " + GameOptions.get(this, GameOptions.METER) + " at place " + meterPlace.name + " "
-                + meterPlace.spot() + ", " + meter.getMeasuredWidth() + "x" + meter.getMeasuredHeight() + " at " + meterX + "," + meterY
-                + " on " + screen.getWidth() + "x" + screen.getHeight());
+    private MeterOverlay meter;
+    private void addMeter() {
+        GpuDrivers.Driver driver = GpuDrivers.selected(this);
+        meter = MeterOverlay.create(this, GameOptions.get(this, GameOptions.METER), GameOptions.meterPlace(this), GameOptions.meterSpot(this),
+                GameOptions.get(this, GameOptions.METER_SIZE), driver == null ? null : driver.name, GameActivity::nativeReading);
+        if (meter != null) meter.keepClearOf(() -> touchControls == null ? java.util.Collections.<float[]>emptyList() : touchControls.shownAreas());
     }
     public void setStatus(String message) {
         runOnUiThread(() -> {
@@ -461,7 +408,7 @@ public final class GameActivity extends NativeActivity {
         if (focused && foreground && controlsWindow != null && !controlsWindow.isShowing()) {
             controlsWindow.showAtLocation(getWindow().getDecorView(), Gravity.TOP | Gravity.START, 0, 0);
         }
-        if (focused && foreground) showMeter();
+        if (focused && foreground && meter != null) meter.show();
     }
     // LAN games announce and discover themselves with UDP broadcasts on port 9999;
     // without this lock many devices drop incoming Wi-Fi broadcasts to save power.
@@ -489,8 +436,7 @@ public final class GameActivity extends NativeActivity {
         if (statusWindow != null) statusWindow.dismiss();
         if (touchControls != null) {touchControls.removeCallbacks(updateControlMode);touchControls.releaseAll();}
         if (controlsWindow != null) controlsWindow.dismiss();
-        if (meterWindow != null) meterWindow.dismiss();
-        meterHandler.removeCallbacks(meterTick);
+        if (meter != null) meter.hide();
         super.onPause();
     }
     @Override protected void onResume() {

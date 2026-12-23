@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The performance meter (~/tecno/medidor). -->
+<resources>
+    <string name="meter_title">Medidor de rendimiento</string>
+    <string name="meter_off">Apagado</string>
+    <string name="meter_small">Solo FPS</string>
+    <string name="meter_line">Línea</string>
+    <string name="meter_box">Caja</string>
+    <string name="meter_size">Tamaño del medidor</string>
+    <string name="meter_size_normal">Normal</string>
+    <string name="meter_size_large">Grande</string>
+    <string name="meter_size_largest">Muy grande</string>
+    <string name="meter_thread">HILO</string>
+    <string name="meter_cancel">Cancelar</string>
+    <string name="meter_help">FPS y tiempo por fotograma, el 1 % más lento, GPU, CPU y su hilo más cargado (HILO), memoria, temperatura de la batería y vatios. En ámbar: lo que frena al juego.</string>
+    <string name="meter_place">Lugar del medidor</string>
+    <string name="meter_place_top_left">Arriba a la izquierda</string>
+    <string name="meter_place_top">Arriba al centro</string>
+    <string name="meter_place_top_right">Arriba a la derecha</string>
+    <string name="meter_place_left">En medio a la izquierda</string>
+    <string name="meter_place_center">En el centro</string>
+    <string name="meter_place_right">En medio a la derecha</string>
+    <string name="meter_place_bottom_left">Abajo a la izquierda</string>
+    <string name="meter_place_bottom">Abajo al centro</string>
+    <string name="meter_place_bottom_right">Abajo a la derecha</string>
+    <string name="meter_place_custom">Donde yo lo deje</string>
+    <string name="meter_place_line_top">Arriba</string>
+    <string name="meter_place_line_bottom">Abajo</string>
+    <string name="meter_place_line">La línea ocupa todo el ancho de la pantalla: arrástrala hacia arriba o hacia abajo.</string>
+    <string name="meter_place_hint">Arrastra el medidor adonde lo quieras en la pantalla. Durante el juego no recoge toques.</string>
+    <string name="meter_place_done">Listo</string>
+    <string name="meter_place_not_saved">No se pudo guardar el lugar del medidor: Android no escribió los ajustes de la app (quedan %1$s libres en el teléfono).</string>
+</resources>

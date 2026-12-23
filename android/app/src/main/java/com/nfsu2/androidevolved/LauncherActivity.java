@@ -265,10 +265,12 @@ public final class LauncherActivity extends Activity {
         optionsList.addView(optionRow(getString(R.string.option_probe), getString(R.string.option_probe_value), () -> probeDriver(false)));
         optionsList.addView(optionRow(getString(R.string.language), languageLabel(), this::chooseLanguage));
         optionsList.addView(optionRow(getString(R.string.cache_reset_title), getString(R.string.option_reset_cache_value), () -> GraphicsCache.prompt(this)));
+        boolean meter = !MeterView.OFF.equals(GameOptions.get(this, GameOptions.METER));
         for (GameOptions.Option option : GameOptions.ALL) {
+            if (option.key.equals(GameOptions.METER_SIZE) && !meter) continue; // like its place, only while there is a meter
             optionsList.addView(optionRow(option.title(this), option.label(this, GameOptions.get(this, option.key)), () -> chooseOption(option)));
             // the meter's place, only while there is a meter
-            if (option.key.equals(GameOptions.METER) && !MeterView.OFF.equals(GameOptions.get(this, GameOptions.METER)))
+            if (option.key.equals(GameOptions.METER) && meter)
                 optionsList.addView(optionRow(getString(R.string.meter_place), getString(MeterPlacement.nameOf(GameOptions.get(this, GameOptions.METER), meterPlace())), this::chooseMeterPlace));
         }
         optionsList.addView(optionRow(getString(R.string.online_server), GameOptions.onlineServer(this), this::chooseOnlineServer));
@@ -471,7 +473,7 @@ public final class LauncherActivity extends Activity {
         MeterPlaceDialog.show(this, android.R.style.Theme_DeviceDefault_Dialog_Alert, design, meterPlace(), chosen -> {
             if (!MeterPlacement.CUSTOM.equals(chosen)) { saveMeterPlace(chosen, null); return; }
             String now = GameOptions.meterPlacement(this).spot();
-            startActivityForResult(MeterPlacementActivity.intent(this, design, now), REQUEST_METER_PLACE);
+            startActivityForResult(MeterPlacementActivity.intent(this, design, GameOptions.get(this, GameOptions.METER_SIZE), now), REQUEST_METER_PLACE);
         });
     }
 

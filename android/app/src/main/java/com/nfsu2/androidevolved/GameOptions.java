@@ -29,7 +29,7 @@ final class GameOptions {
     }
 
     static final String RESOLUTION = "resolution", FPS = "fps", WIDESCREEN = "widescreen", LATENCY = "latency",
-            TEXTURES = "textures", MINIMAP = "minimap", LANGUAGE = "language", MODS = "mods", METER = "meter";
+            TEXTURES = "textures", MINIMAP = "minimap", LANGUAGE = "language", MODS = "mods", METER = "meter", METER_SIZE = "meter_size";
 
     static final Option[] ALL = {
             new Option(RESOLUTION, R.string.opt_resolution, "75",
@@ -56,6 +56,8 @@ final class GameOptions {
             new Option(METER, R.string.opt_meter, "off",
                     new String[] {"off", "small", "line", "box"},
                     new int[] {R.string.opt_meter_off, R.string.opt_meter_small, R.string.opt_meter_line, R.string.opt_meter_box}),
+            new Option(METER_SIZE, R.string.meter_size, MeterView.SIZES[0], MeterView.SIZES,
+                    new int[] {R.string.meter_size_normal, R.string.meter_size_large, R.string.meter_size_largest}),
             new Option(MODS, R.string.opt_mods, "on",
                     new String[] {"on", "off"},
                     new int[] {R.string.opt_mods_on, R.string.opt_mods_off}),

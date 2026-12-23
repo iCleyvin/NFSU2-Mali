@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The performance meter (~/tecno/medidor). -->
+<resources>
+    <string name="meter_title">Performance meter</string>
+    <string name="meter_off">Off</string>
+    <string name="meter_small">FPS only</string>
+    <string name="meter_line">Line</string>
+    <string name="meter_box">Box</string>
+    <string name="meter_size">Meter size</string>
+    <string name="meter_size_normal">Normal</string>
+    <string name="meter_size_large">Large</string>
+    <string name="meter_size_largest">Very large</string>
+    <string name="meter_thread">THR</string>
+    <string name="meter_cancel">Cancel</string>
+    <string name="meter_help">FPS and frame time, the slowest 1%, GPU, CPU and its busiest thread (THR), memory, battery temperature and watts. In amber: what is holding the game back.</string>
+    <string name="meter_place">Meter position</string>
+    <string name="meter_place_top_left">Top left</string>
+    <string name="meter_place_top">Top center</string>
+    <string name="meter_place_top_right">Top right</string>
+    <string name="meter_place_left">Middle left</string>
+    <string name="meter_place_center">Center</string>
+    <string name="meter_place_right">Middle right</string>
+    <string name="meter_place_bottom_left">Bottom left</string>
+    <string name="meter_place_bottom">Bottom center</string>
+    <string name="meter_place_bottom_right">Bottom right</string>
+    <string name="meter_place_custom">Where I put it</string>
+    <string name="meter_place_line_top">Top</string>
+    <string name="meter_place_line_bottom">Bottom</string>
+    <string name="meter_place_line">The line goes across the whole screen: drag it up or down.</string>
+    <string name="meter_place_hint">Drag the meter where you want it on the screen. During play it takes no touches.</string>
+    <string name="meter_place_done">Done</string>
+    <string name="meter_place_not_saved">The meter\'s position could not be saved: Android did not write the app\'s settings (%1$s free on this phone).</string>
+</resources>

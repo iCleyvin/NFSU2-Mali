@@ -13,8 +13,8 @@ final class MeterSmall extends MeterView {
 
     private final Paint inside = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    MeterSmall(Context context) {
-        super(context);
+    MeterSmall(Context context, float scale) {
+        super(context, scale);
         inside.setColor(BACKGROUND);
     }
 
@@ -32,6 +32,6 @@ final class MeterSmall extends MeterView {
         String fps = wholeFps();
         float left = (SIDE_DP + MARK_DP + GAP_DP) * dp, room = getWidth() - SIDE_DP * dp - left;
         float x = left + (room - widthOf(fps, LETTERS, Typeface.DEFAULT_BOLD)) / 2;
-        drawText(canvas, fps, x, getHeight() / 2f + 5 * dp, LETTERS, TEXT, Typeface.DEFAULT_BOLD);
+        drawText(canvas, fps, x, getHeight() / 2f + 5 * dp, LETTERS, fpsColor(), Typeface.DEFAULT_BOLD);
     }
 }

@@ -23,13 +23,13 @@ import java.util.function.Consumer;
  * side by side so that it fits a 854x480 screen with its buttons in sight. Of the nine, the line takes only the top and the
  * bottom, and it says why. A finger or the D-pad and A choose. The same file in every port but its package.
  */
-final class MeterPlaceDialog {
+public final class MeterPlaceDialog {
     private static final int SCREEN = 0xFF101826, EDGE = 0xFF3A4658, CHOSEN = 0xFF16304D;
 
     private MeterPlaceDialog() { }
 
     /** {@code theme}: the port's dialog theme (0: the activity's own). {@code chosen} gets a place or MeterPlacement.CUSTOM. */
-    static void show(Context context, int theme, String design, String place, Consumer<String> chosen) {
+    public static void show(Context context, int theme, String design, String place, Consumer<String> chosen) {
         AlertDialog.Builder builder = new AlertDialog.Builder(context, theme);
         Context themed = builder.getContext();
         float dp = context.getResources().getDisplayMetrics().density;
@@ -84,7 +84,7 @@ final class MeterPlaceDialog {
         scroll.setFocusable(false); // the D-pad goes to the places, not to the list around them
         scroll.addView(row);
 
-        dialog[0] = builder.setTitle(R.string.meter_place).setView(scroll).setNegativeButton(R.string.cancel, null).create();
+        dialog[0] = builder.setTitle(R.string.meter_place).setView(scroll).setNegativeButton(R.string.meter_cancel, null).create();
         // with a controller, the D-pad starts from the place it has now (once shown: the dialog sets its own focus first)
         dialog[0].setOnShowListener(d -> now[0].post(now[0]::requestFocus));
         dialog[0].show();

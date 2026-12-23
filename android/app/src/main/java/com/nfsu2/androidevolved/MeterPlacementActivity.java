@@ -36,7 +36,8 @@ import java.util.Collections;
  * if it cannot. The same file in every port but its package.
  */
 public final class MeterPlacementActivity extends Activity {
-    static final String DESIGN = "design", SPOT = "spot";
+    static final String DESIGN = "design", SIZE = "size";
+    public static final String SPOT = "spot";
     private static final float STEP = 0.05f;   // of the free room, per press of the D-pad
     private static final float SETTLE_DP = 10;  // this near an edge or the middle, the meter settles on it
     private static final int SAMPLES = 40;
@@ -48,8 +49,8 @@ public final class MeterPlacementActivity extends Activity {
     private float x, y, grabX, grabY;
 
     /** {@code spot}: where the meter is now (MeterPlacement.spot()). */
-    static Intent intent(Context context, String design, String spot) {
-        return new Intent(context, MeterPlacementActivity.class).putExtra(DESIGN, design).putExtra(SPOT, spot);
+    public static Intent intent(Context context, String design, String size, String spot) {
+        return new Intent(context, MeterPlacementActivity.class).putExtra(DESIGN, design).putExtra(SIZE, size).putExtra(SPOT, spot);
     }
 
     @Override
@@ -57,7 +58,7 @@ public final class MeterPlacementActivity extends Activity {
         super.onCreate(saved);
         String design = getIntent().getStringExtra(DESIGN);
         float[] spot = MeterPlacement.spot(saved != null ? saved.getString(SPOT) : getIntent().getStringExtra(SPOT));
-        if (design == null || MeterView.OFF.equals(design) || spot == null) {
+        if (!MeterView.isDesign(design) || spot == null) {
             finish(); // there is a meter to place, and the settings always say where it is now
             return;
         }
@@ -66,7 +67,7 @@ public final class MeterPlacementActivity extends Activity {
         y = spot[1];
         screen = new FrameLayout(this);
         screen.addView(new GameScreen(this), new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        meter = MeterView.create(this, design);
+        meter = MeterView.create(this, design, getIntent().getStringExtra(SIZE));
         for (int i = 0; i < SAMPLES; i++) meter.show(MeterReading.sample(57 + 4 * (float) Math.sin(i / 2.5)));
         int width = line ? FrameLayout.LayoutParams.MATCH_PARENT : FrameLayout.LayoutParams.WRAP_CONTENT;
         screen.addView(meter, new FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT));
@@ -87,7 +88,7 @@ public final class MeterPlacementActivity extends Activity {
     /** As the game: the whole screen, also beside the camera hole, without Android's bars. */
     private void fullScreen() {
         WindowManager.LayoutParams attributes = getWindow().getAttributes();
-        attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        if (Build.VERSION.SDK_INT >= 28) attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         getWindow().setAttributes(attributes);
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
@@ -119,7 +120,7 @@ public final class MeterPlacementActivity extends Activity {
         int wide = getResources().getDisplayMetrics().widthPixels;
         hint.setMaxWidth(Math.max(Math.round(120 * dp), Math.min(Math.round(330 * dp), wide - Math.round(270 * dp))));
         row.addView(hint);
-        row.addView(button(R.string.cancel, false, v -> finish()), spaced(dp, 12));
+        row.addView(button(R.string.meter_cancel, false, v -> finish()), spaced(dp, 12));
         row.addView(button(R.string.meter_place_done, true, v -> done()), spaced(dp, 8));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);

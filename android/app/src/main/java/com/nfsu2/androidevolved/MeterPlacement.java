@@ -1,5 +1,6 @@
 package com.nfsu2.androidevolved;
 
+import android.os.Build;
 import android.util.Log;
 import android.view.DisplayCutout;
 import android.view.View;
@@ -19,8 +20,8 @@ import java.util.Locale;
  *
  * Rectangles are {left, top, right, bottom} and corners {left, top}, in pixels. The same file in every port but its package.
  */
-final class MeterPlacement {
-    static final String CUSTOM = "custom";
+public final class MeterPlacement {
+    public static final String CUSTOM = "custom";
     /** The nine places, row by row (top, middle, bottom), each from left to right. */
     static final String[] PLACES = { "top_left", "top", "top_right", "left", "center", "right", "bottom_left", "bottom", "bottom_right" };
     private static final String TOP = "top", BOTTOM = "bottom", TOP_RIGHT = "top_right";
@@ -57,7 +58,7 @@ final class MeterPlacement {
 
     /** The place the design uses, from what is saved ({@code place} and {@code spot} may be null): for the line, the edge
      *  nearest to the chosen place; for an unknown place or a lost spot, the usual one. */
-    static String forDesign(String design, String place, String spot) {
+    public static String forDesign(String design, String place, String spot) {
         if (place == null || (CUSTOM.equals(place) && spot(spot) == null)) return usual(design);
         if (allowed(design, place)) return place;
         if (!MeterView.LINE.equals(design) || !(CUSTOM.equals(place) || index(place) >= 0)) return usual(design);
@@ -66,7 +67,7 @@ final class MeterPlacement {
     }
 
     /** The placement the game uses, from what is saved. */
-    static MeterPlacement of(String design, String place, String spot) {
+    public static MeterPlacement of(String design, String place, String spot) {
         String p = forDesign(design, place, spot);
         boolean line = MeterView.LINE.equals(design);
         if (CUSTOM.equals(p)) return new MeterPlacement(spot(spot)[0], spot(spot)[1], line, p);
@@ -80,7 +81,7 @@ final class MeterPlacement {
     }
 
     /** The name of a place (or of CUSTOM) for the settings: for the line, the top and the bottom have no centre. */
-    static int nameOf(String design, String place) {
+    public static int nameOf(String design, String place) {
         if (CUSTOM.equals(place)) return R.string.meter_place_custom;
         if (MeterView.LINE.equals(design) && TOP.equals(place)) return R.string.meter_place_line_top;
         if (MeterView.LINE.equals(design) && BOTTOM.equals(place)) return R.string.meter_place_line_bottom;
@@ -107,7 +108,7 @@ final class MeterPlacement {
     }
 
     /** This share as the settings keep it: "0.2500,0.7000". */
-    String spot() {
+    public String spot() {
         return String.format(Locale.US, "%.4f,%.4f", x, y);
     }
 
@@ -131,7 +132,7 @@ final class MeterPlacement {
     static float[] safeArea(View screen) {
         float[] area = { 0, 0, screen.getWidth(), screen.getHeight() };
         WindowInsets insets = screen.getRootWindowInsets();
-        DisplayCutout hole = insets == null ? null : insets.getDisplayCutout();
+        DisplayCutout hole = insets == null || Build.VERSION.SDK_INT < 28 ? null : insets.getDisplayCutout();
         if (hole == null) return area;
         return new float[] { hole.getSafeInsetLeft(), hole.getSafeInsetTop(),
             area[2] - hole.getSafeInsetRight(), area[3] - hole.getSafeInsetBottom() };
