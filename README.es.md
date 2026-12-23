@@ -21,7 +21,7 @@ Wii U a 854x480.
 - **La app prepara tu copia ella sola.** Eliges la carpeta del juego (o un `.zip` o `.iso` de ella) y el idioma: la app comprueba
   `SPEED2.EXE` y copia a su propia carpeta solo lo que usa el juego. Ya no pide acceso a todos tus archivos.
 - **Más rápido en móviles modestos**, con cada cambio medido en el Helio G99 (ver abajo).
-- **Medidor de rendimiento** con tres diseños, apagado al principio: **Opciones**, **Medidor de rendimiento**.
+- **Medidor de rendimiento** con tres diseños y tres tamaños, apagado al principio: **Opciones**, **Medidor de rendimiento** y **Tamaño del medidor**. Si el juego se congela, marca 0 en rojo.
 - **Lugar del medidor**: **Opciones**, **Lugar del medidor**. Cualquiera de nueve sitios, o **Donde yo lo deje** para
   arrastrarlo con el dedo en una pantalla como la del juego. La línea va arriba, abajo o a la altura a la que la
   arrastres. Nunca le quita un toque al juego y se aparta de los controles táctiles.

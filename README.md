@@ -19,7 +19,7 @@ Test phone: Tecno Pova 5 (Helio G99, Mali-G57 MC2, 8 GB, Android 14), streamed t
 - **The app prepares your copy itself.** Choose the game folder (or a `.zip` or `.iso` of it) and the language: the app checks
   `SPEED2.EXE` and copies into its own folder only what the game uses. It no longer asks for access to all your files.
 - **Faster on budget phones**, with every change measured on the Helio G99 (see below).
-- **Performance meter** in three designs, off at first: **Options**, **Performance meter**.
+- **Performance meter** in three designs and three sizes, off at first: **Options**, **Performance meter** and **Meter size**. If the game freezes it shows 0 in red.
 - **Meter position**: **Options**, **Meter position**. Any of nine places, or **Where I put it** to drag it with your
   finger on a screen like the game's. The line goes at the top, at the bottom or at the height you drag it to. It never
   takes a touch from the game and moves aside from the touch controls.
